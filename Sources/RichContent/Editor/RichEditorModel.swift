@@ -267,6 +267,17 @@ extension NSAttributedString.Key {
     public static let richBlockColor = NSAttributedString.Key("RichContent.blockColor")
     /// String language of a code block ("swift", "json" …).
     public static let richCodeLanguage = NSAttributedString.Key("RichContent.codeLanguage")
+    /// Bool, on a code block holding Markdown the editor can't model (front
+    /// matter, HTML, definitions …): exported as typed, not as code.
+    public static let richRawMarkdown = NSAttributedString.Key("RichContent.rawMarkdown")
+    /// Int 4–6, on a `heading3` block that came from a deeper heading.
+    public static let richHeadingLevel = NSAttributedString.Key("RichContent.headingLevel")
+    /// Int, first number of the list a `numberedList` block is in (absent: 1).
+    public static let richListStart = NSAttributedString.Key("RichContent.listStart")
+    /// `MarkdownBlockSource`: the Markdown the block was loaded from.
+    static let richMarkdownSource = NSAttributedString.Key("RichContent.markdownSource")
+    /// How a U+2028 was written in Markdown, see `InlineInfo.lineBreak`.
+    static let richLineBreak = NSAttributedString.Key("RichContent.lineBreak")
 
     // Character level: the semantic format; fonts / colors are derived from it.
     public static let richBold = NSAttributedString.Key("RichContent.bold")
@@ -318,6 +329,14 @@ struct BlockInfo: Equatable {
     var color: RichColor?
     var language: String?
     var collapsed: RichToggleChildren?
+    /// A code block that is really Markdown source, exported as it is.
+    var isRawMarkdown = false
+    /// 4–6 for a `heading3` that is a deeper heading in Markdown.
+    var headingLevel: Int?
+    /// First number of the list a numbered item is in, unless it is 1.
+    var listStart: Int?
+    /// Where the block came from, for writing it back unchanged.
+    var source: MarkdownBlockSource?
 
     init(type: RichBlockType = .paragraph, level: Int = 1) {
         self.type = type
@@ -332,6 +351,10 @@ struct BlockInfo: Equatable {
         color = (attributes[.richBlockColor] as? String).flatMap(RichColor.init(rawValue:))
         language = attributes[.richCodeLanguage] as? String
         collapsed = attributes[.richToggleChildren] as? RichToggleChildren
+        isRawMarkdown = attributes[.richRawMarkdown] as? Bool ?? false
+        headingLevel = attributes[.richHeadingLevel] as? Int
+        listStart = attributes[.richListStart] as? Int
+        source = attributes[.richMarkdownSource] as? MarkdownBlockSource
     }
 
     /// Paragraph attributes to store, without the derived visual ones.
@@ -342,16 +365,23 @@ struct BlockInfo: Equatable {
         if let color, type == .callout { a[.richBlockColor] = color.rawValue }
         if let language, type == .codeBlock { a[.richCodeLanguage] = language }
         if let collapsed, type == .toggle { a[.richToggleChildren] = collapsed }
+        if isRawMarkdown, type == .codeBlock { a[.richRawMarkdown] = true }
+        if let headingLevel, type == .heading3 { a[.richHeadingLevel] = headingLevel }
+        if let listStart, type == .numberedList { a[.richListStart] = listStart }
+        if let source { a[.richMarkdownSource] = source }
         return a
     }
 
     static let keys: [NSAttributedString.Key] = [
-        .richBlock, .richListLevel, .richChecked, .richCalloutEmoji, .richBlockColor, .richCodeLanguage, .richToggleChildren
+        .richBlock, .richListLevel, .richChecked, .richCalloutEmoji, .richBlockColor, .richCodeLanguage, .richToggleChildren,
+        .richRawMarkdown, .richHeadingLevel, .richListStart, .richMarkdownSource
     ]
 
     static func == (a: BlockInfo, b: BlockInfo) -> Bool {
         a.type == b.type && a.level == b.level && a.checked == b.checked && a.emoji == b.emoji
             && a.color == b.color && a.language == b.language && a.collapsed === b.collapsed
+            && a.isRawMarkdown == b.isRawMarkdown && a.headingLevel == b.headingLevel && a.listStart == b.listStart
+            && a.source === b.source
     }
 }
 
@@ -361,6 +391,12 @@ struct InlineInfo: Equatable {
     var link: URL?
     var color: RichColor?
     var highlight: RichColor?
+    /// On a line break (U+2028): how Markdown wrote it. `nil` is a backslash.
+    var lineBreak: String?
+
+    static let softBreak = "soft"
+    static let spacesBreak = "spaces"
+    static let htmlBreak = "br"
 
     init() {}
 
@@ -373,6 +409,7 @@ struct InlineInfo: Equatable {
         if let url = a[.link] as? URL { link = url } else if let s = a[.link] as? String { link = URL(string: s) }
         color = (a[.richTextColor] as? String).flatMap(RichColor.init(rawValue:))
         highlight = (a[.richHighlight] as? String).flatMap(RichColor.init(rawValue:))
+        lineBreak = a[.richLineBreak] as? String
     }
 
     var attributes: [NSAttributedString.Key: Any] {
@@ -385,10 +422,11 @@ struct InlineInfo: Equatable {
         if let link { a[.link] = link }
         if let color, color != .default { a[.richTextColor] = color.rawValue }
         if let highlight, highlight != .default { a[.richHighlight] = highlight.rawValue }
+        if let lineBreak { a[.richLineBreak] = lineBreak }
         return a
     }
 
-    static let keys: [NSAttributedString.Key] = [.richBold, .richItalic, .richUnderline, .richStrike, .richCode, .link, .richTextColor, .richHighlight]
+    static let keys: [NSAttributedString.Key] = [.richBold, .richItalic, .richUnderline, .richStrike, .richCode, .link, .richTextColor, .richHighlight, .richLineBreak]
 }
 
 // MARK: - Styling

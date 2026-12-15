@@ -75,7 +75,12 @@ on the attributed string only for custom rendering or analysis.
   `.richChecked` (Bool), `.richToggleChildren` (`RichToggleChildren`, present
   while a toggle is collapsed; opaque), `.richCalloutEmoji` (String),
   `.richBlockColor` (`RichColor.rawValue`, callout background),
-  `.richCodeLanguage` (String).
+  `.richCodeLanguage` (String), `.richRawMarkdown` (Bool, a code block holding
+  raw Markdown), `.richHeadingLevel` (Int 4–6, on `heading3`),
+  `.richListStart` (Int, numbered lists not starting at 1).
+- Blocks loaded with `.markdown` also carry their source in a private
+  attribute. Keep all attributes when you change the string, or those blocks
+  are written anew.
 - Inline attributes: `.richBold`, `.richItalic`, `.richUnderline`,
   `.richStrike`, `.richCode` (Bool), `.richTextColor`, `.richHighlight`
   (`RichColor.rawValue`), plus `.link`.
@@ -90,6 +95,30 @@ on the attributed string only for custom rendering or analysis.
 Type helpers: `RichBlockType.title`, `.symbolName`, `.isList`, `.isHeading`,
 `.hasMarker`, `.isAttachment`, `RichBlockType.textBlocks` (turn-into targets);
 `RichInlineFormat.title`, `.symbolName`.
+
+## Markdown round trip
+
+`load(.markdown(text))` keeps each block's exact source and the space between
+blocks. `markdown` writes the source of every block that still equals what was
+loaded, also after undo, moving or duplicating.
+
+- Edited blocks are written anew: heading level, list marker / number /
+  indentation, task brackets, soft and hard breaks, link titles and references,
+  table alignment and unedited table rows are kept. Escapes are added only
+  where the text would read differently. Setext headings become `##`
+  (unless they span lines) and `[X]` becomes `[x]`.
+- No block for it → raw Markdown: a code box whose text is exported as typed.
+  Front matter, HTML blocks and comments, link / footnote definitions, `$$`
+  math, quotes holding anything but paragraphs, list items starting with a
+  heading / code / list, headings, quotes and table cells with images, linked
+  images. Choosing a language for such a box turns it into a real code block.
+- Inserting or deleting a numbered item leaves the other numbers alone
+  (renderers count from the first). The item that becomes first takes over the
+  list's start number, and a moved item is renumbered.
+- `####`–`######` look like Heading 3 in the editor.
+- Nesting under a plain paragraph has no Markdown form and is dropped.
+- `RichEditorSerializer.markdown(from:)` can't see an empty last list item
+  (it has no characters); `editor.markdown` can.
 
 ## Persisting colors
 
@@ -117,7 +146,8 @@ HTML imports as the exported hex color.) In HTML, colors export as
 - Editor: merged table cells (colspan / rowspan) and column widths, mentions / dates, synced blocks, columns, page links,
   toggle headings, image captions / resizing, code syntax highlighting.
 - Pixel-exact editing of designed emails (layout CSS is dropped on import).
-- Reference-style Markdown images (`![alt][ref]`) show their alt text only.
+- Reference-style Markdown images (`![alt][ref]`) show their alt text only (raw Markdown in the editor).
+- Markdown table alignment is kept but not shown in the editor.
 - `cid:` inline attachment images: map them to `data:` URLs (or real URLs)
   before passing the HTML.
 - Text selection across a native block and a web block in the viewer.

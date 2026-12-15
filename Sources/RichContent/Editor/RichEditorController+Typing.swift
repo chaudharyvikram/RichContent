@@ -232,6 +232,7 @@ extension RichEditorController {
         switch info.type {
         case .bulletList, .numberedList:
             second.info.type = info.type
+            second.info.listStart = info.listStart
         case .todo:
             second.info.type = .todo
         case .toggle:
@@ -244,7 +245,10 @@ extension RichEditorController {
                 second.hiddenChildren = []
             }
         case .heading1, .heading2, .heading3, .quote:
-            if !atEnd { second.info.type = info.type }
+            if !atEnd {
+                second.info.type = info.type
+                second.info.headingLevel = info.headingLevel
+            }
         default:
             break
         }
@@ -252,6 +256,7 @@ extension RichEditorController {
             // Return at the start pushes the block down and leaves an empty one above.
             var empty = EditorBlock(info.type.isHeading || info.type == .quote ? .paragraph : info.type, level: info.level)
             if empty.info.type == .toggle { empty.hiddenChildren = [] }
+            empty.info.listStart = info.listStart
             replaceParagraphs(index..<(index + 1), with: [empty, block], actionName: "Typing", caretBlock: 1)
             return
         }
@@ -277,7 +282,7 @@ extension RichEditorController {
         let p = paragraph(at: caret)
 
         if p.isTrailing {
-            guard trailingInfo != BlockInfo() else { return false }
+            guard trailingInfo.type != .paragraph || trailingInfo.level > 1 else { return false }
             if trailingInfo.type != .paragraph {
                 trailingInfo = BlockInfo(type: .paragraph, level: trailingInfo.level)
             } else {
@@ -375,6 +380,7 @@ extension RichEditorController {
         var block = documentBlocks[index]
         block.content = block.content.attributedSubstring(from: NSRange(location: prefixLength, length: block.content.length - prefixLength))
         block.info = BlockInfo(type: type, level: info.level)
+        block.info.source = info.source
         block.info.checked = checked
         if type == .toggle { block.hiddenChildren = [] }
         if type == .codeBlock { block.content = NSAttributedString(string: block.content.string) }

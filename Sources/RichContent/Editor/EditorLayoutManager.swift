@@ -255,24 +255,27 @@ final class EditorLayoutManager: NSLayoutManager {
 
     // MARK: Lists
 
-    /// 1-based number of a numbered item: counts earlier items at the same
-    /// level, skipping deeper nested blocks, stopping at anything else.
+    /// Number of a numbered item: counts earlier items at the same level,
+    /// skipping deeper nested blocks, stopping at anything else. Lists from
+    /// Markdown can start at another number than 1.
     func ordinal(before start: Int, level: Int) -> Int {
         guard let storage = textStorage, storage.length > 0 else { return 1 }
         let ns = storage.string as NSString
-        var n = 1
+        var n = 0
+        var first = start < ns.length ? EditorStyling.info(in: storage, at: start).listStart : nil
         var index = min(start, ns.length)
         while index > 0 {
             let previous = ns.paragraphRange(for: NSRange(location: index - 1, length: 0))
             let info = EditorStyling.info(in: storage, at: previous.location)
             if info.type == .numberedList && info.level == level {
                 n += 1
+                first = info.listStart
             } else if info.level <= level {
                 break
             }
             index = previous.location
         }
-        return n
+        return n + (first ?? 1)
     }
 
     /// Notion-style numbering: 1. → a. → i. by level.

@@ -108,6 +108,8 @@ public final class RichEditorController: NSObject, ObservableObject {
     public private(set) var style: RichContentStyle
     private(set) weak var textView: RichEditorTextView?
     private var pendingDocument: NSAttributedString?
+    /// Markdown that was loaded but has no blocks (empty or only blank lines).
+    private var blankMarkdown = ""
     /// Block of the empty line after a trailing newline (it has no characters).
     var trailingInfo = BlockInfo()
     /// Range touched by the change in flight, for normalising afterwards.
@@ -148,7 +150,21 @@ public final class RichEditorController: NSObject, ObservableObject {
     /// Lossless, email-safe HTML. Loading it back restores every block.
     public var html: String { RichEditorSerializer.html(from: attributedText) }
     /// CommonMark / GitHub Markdown (colors and toggle state are dropped).
-    public var markdown: String { RichEditorSerializer.markdown(from: attributedText) }
+    ///
+    /// After `load(.markdown(text))` this is exactly `text` until something is
+    /// edited, and then only the edited blocks are written anew.
+    public var markdown: String {
+        let text = attributedText
+        var blocks = EditorDocument.blocks(from: text)
+        // An empty last block has no characters in `attributedText`.
+        if trailingInfo.source != nil, text.length == 0 || text.string.hasSuffix("\n") {
+            var trailing = EditorBlock(trailingInfo.type, level: trailingInfo.level)
+            trailing.info = trailingInfo
+            trailing.info.collapsed = nil
+            blocks.append(trailing)
+        }
+        return blocks.isEmpty ? blankMarkdown : RichEditorSerializer.markdown(blocks: blocks)
+    }
     /// Plain text with "• ", "1. ", "☐ ", "> " prefixes.
     public var plainText: String { RichEditorSerializer.plainText(from: attributedText) }
 
@@ -165,21 +181,23 @@ public final class RichEditorController: NSObject, ObservableObject {
 
     /// Loads any content the viewer understands (HTML, Markdown, plain, attributed, mixed).
     public func load(_ content: RichContent) {
-        setBlocks(EditorImporter.blocks(from: content))
+        let blocks = EditorImporter.blocks(from: content)
+        var blank = ""
+        if blocks.isEmpty, case .markdown(let text) = content { blank = text }
+        setBlocks(blocks, blankMarkdown: blank)
     }
 
-    func setBlocks(_ blocks: [EditorBlock]) {
-        setDocument(EditorDocument.attributedString(from: blocks, style: style))
-        if let trailing = EditorDocument.trailingInfo(of: blocks, style: style) {
-            trailingInfo = trailing
-            syncTypingAttributes()
-            contentDidChange()
-        }
+    func setBlocks(_ blocks: [EditorBlock], blankMarkdown: String = "") {
+        replaceDocument(EditorDocument.attributedString(from: blocks, style: style), blankMarkdown: blankMarkdown,
+                        trailing: EditorDocument.trailingInfo(of: blocks, style: style))
     }
 
     /// Replaces the document. Clears undo history.
-    public func setDocument(_ document: NSAttributedString) {
-        trailingInfo = BlockInfo()
+    public func setDocument(_ document: NSAttributedString) { replaceDocument(document) }
+
+    private func replaceDocument(_ document: NSAttributedString, blankMarkdown: String = "", trailing: BlockInfo? = nil) {
+        self.blankMarkdown = blankMarkdown
+        trailingInfo = trailing ?? BlockInfo()
         guard let tv = textView else { pendingDocument = document; return }
         tv.textStorage.setAttributedString(restyled(document))
         prepareAttachments(in: NSRange(location: 0, length: tv.textStorage.length))
@@ -505,6 +523,7 @@ public final class RichEditorController: NSObject, ObservableObject {
             }
         }
         inline.link = nil
+        inline.lineBreak = nil
         tv.typingAttributes = EditorStyling.attributes(block: info, inline: inline, style: style)
     }
 
