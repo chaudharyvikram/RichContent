@@ -4,10 +4,18 @@ import UIKit
 /// holds any blocks (paragraphs, lists, quotes …) with every inline format.
 /// The first row is a header row when `hasHeaderRow`.
 struct EditorTable {
+    /// Column alignment, as in Markdown's `:--`, `:-:`, `--:`.
+    enum Alignment: String {
+        case none, left, center, right
+    }
+
     var rows: [[[EditorBlock]]]
     var hasHeaderRow: Bool
+    /// One per column; missing ones are `.none`.
+    var alignments: [Alignment]
 
-    init(rows: [[[EditorBlock]]], hasHeaderRow: Bool = true) {
+    init(rows: [[[EditorBlock]]], hasHeaderRow: Bool = true, alignments: [Alignment] = []) {
+        self.alignments = alignments
         self.rows = rows
         self.hasHeaderRow = hasHeaderRow
         normalize()
@@ -29,6 +37,8 @@ struct EditorTable {
         for i in rows.indices where rows[i].count < columns {
             rows[i] += Array(repeating: [], count: columns - rows[i].count)
         }
+        if alignments.count < columns { alignments += Array(repeating: .none, count: columns - alignments.count) }
+        if alignments.count > columns { alignments.removeLast(alignments.count - columns) }
     }
 
     // MARK: Structure
@@ -44,11 +54,13 @@ struct EditorTable {
 
     mutating func insertColumn(at index: Int) {
         for i in rows.indices { rows[i].insert([], at: min(max(index, 0), rows[i].count)) }
+        alignments.insert(.none, at: min(max(index, 0), alignments.count))
     }
 
     mutating func removeColumn(at index: Int) {
         guard columnCount > 1 else { return }
         for i in rows.indices where rows[i].indices.contains(index) { rows[i].remove(at: index) }
+        if alignments.indices.contains(index) { alignments.remove(at: index) }
     }
 }
 

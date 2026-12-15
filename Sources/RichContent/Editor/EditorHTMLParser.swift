@@ -148,6 +148,8 @@ enum EditorHTMLParser {
     struct Context {
         var level = 1
         var listType: RichBlockType?
+        /// First number of an exported list that doesn't start at 1.
+        var listStart: Int?
         var quote = false
         var pre = false
         var callout = false
@@ -290,11 +292,13 @@ enum EditorHTMLParser {
             case "h1", "h2", "h3", "h4", "h5", "h6":
                 if ctx.callout { lineBreak(ctx); visitChildren(of: node, ctx); lineBreak(ctx); return }
                 let type: RichBlockType = node.name == "h1" ? .heading1 : node.name == "h2" ? .heading2 : .heading3
+                let headingLevel = type == .heading3 ? node["data-level"].flatMap { Int($0) } : nil
                 if absorbing, current != nil, currentIsEmpty {
                     setCurrent { if $0.info.type == .paragraph { $0.info.type = type } }
                 } else {
                     start(type, level: ctx.level, keepEmpty: false)
                 }
+                if let headingLevel { setCurrent { if $0.info.type == .heading3 { $0.info.headingLevel = headingLevel } } }
                 var inner = ctx
                 inner.inline.bold = false
                 visitChildren(of: node, inner)
@@ -308,6 +312,7 @@ enum EditorHTMLParser {
                     || (node["class"]?.lowercased().contains("checklist") ?? false)
                 inner.listType = node.name == "ol" ? .numberedList : (isTodo ? .todo : .bulletList)
                 inner.todoLike = isTodo
+                inner.listStart = node["data-start"].flatMap { Int($0) }
                 visitChildren(of: node, inner)
                 flush()
 
@@ -317,6 +322,7 @@ enum EditorHTMLParser {
                 let classes = node["class"]?.lowercased() ?? ""
                 if checkedAttr != nil || classes.contains("checked") || classes.contains("task") { type = .todo }
                 start(type, level: ctx.level, absorbing: true, keepEmpty: true)
+                if type == .numberedList, let listStart = ctx.listStart { setCurrent { $0.info.listStart = listStart } }
                 if type == .todo {
                     let checked = checkedAttr == "true" || (checkedAttr == nil && classes.contains("checked") && !classes.contains("unchecked"))
                     setCurrent { $0.info.checked = checked }
@@ -338,7 +344,7 @@ enum EditorHTMLParser {
             case "pre":
                 start(.codeBlock, level: ctx.level, keepEmpty: true)
                 let language = node["data-language"] ?? languageClass(node.children.first { $0.name == "code" })
-                setCurrent { $0.info.language = language }
+                setCurrent { $0.info.language = language; $0.info.isRawMarkdown = dataType == "raw-markdown" }
                 var inner = ctx
                 inner.pre = true
                 inner.inline = InlineInfo()
@@ -606,7 +612,8 @@ enum EditorHTMLParser {
                 return postProcess(builder.blocks)
             }
         }
-        return EditorTable(rows: content, hasHeaderRow: headerRow)
+        let alignments = (node["data-align"] ?? "").split(separator: ",").map { EditorTable.Alignment(rawValue: String($0)) ?? .none }
+        return EditorTable(rows: content, hasHeaderRow: headerRow, alignments: alignments)
     }
 
     /// `<tr>`s of a table, directly or in `<thead>` / `<tbody>` / `<tfoot>` (not nested tables).

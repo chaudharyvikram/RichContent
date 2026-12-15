@@ -111,6 +111,8 @@ Init: `init(style: RichContentStyle = .standard, content: RichContent? = nil, co
 Content in / out
 - `load(_ content: RichContent)`, `setDocument(_ NSAttributedString)`, `clear()`
 - `html` (lossless, email-safe), `markdown`, `plainText`, `attributedText`
+- After `load(.markdown(text))`, `markdown == text` byte for byte until an edit;
+  then only the edited blocks change (not with `.auto` / `.mixed`)
 - `replyHTML()` (with `quotedOriginal`), `replyHTML(quoting:attribution:)`
 - `onChange: ((RichEditorController) -> Void)?` after every edit
 

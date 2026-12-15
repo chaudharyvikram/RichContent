@@ -51,7 +51,8 @@ public enum RichEditorSerializer {
             switch type {
             case .bulletList, .numberedList:
                 let tag = type == .bulletList ? "ul" : "ol"
-                out += "<\(tag)>" + group.map { "<li>\(inlineHTML($0.block))\(html($0.children))</li>" }.joined() + "</\(tag)>"
+                let start = type == .numberedList ? group[0].block.info.listStart.map { " start=\"\($0)\" data-start=\"\($0)\"" } ?? "" : ""
+                out += "<\(tag)\(start)>" + group.map { "<li>\(inlineHTML($0.block))\(html($0.children))</li>" }.joined() + "</\(tag)>"
             case .todo:
                 out += "<ul data-type=\"todo\" style=\"list-style:none;padding-left:0\">"
                 for node in group {
@@ -81,7 +82,8 @@ public enum RichEditorSerializer {
         switch block.info.type {
         case .heading1, .heading2, .heading3:
             let n = block.info.type.headingLevel ?? 2
-            return "<h\(n)>\(inlineHTML(block))</h\(n)>" + indented(node.children)
+            let deeper = block.info.headingLevel.map { " data-level=\"\($0)\"" } ?? ""
+            return "<h\(n)\(deeper)>\(inlineHTML(block))</h\(n)>" + indented(node.children)
         case .toggle:
             let open = block.hiddenChildren == nil ? " open" : ""
             return "<details data-type=\"toggle\"\(open)><summary>\(inlineHTML(block))</summary>\(html(node.children))</details>"
@@ -95,7 +97,7 @@ public enum RichEditorSerializer {
         case .codeBlock:
             let code = escapeHTML(block.text.replacingOccurrences(of: EditorStyling.lineBreak, with: "\n"))
             let language = block.info.language.map { escapeHTML($0, attribute: true) }
-            let preAttr = language.map { " data-language=\"\($0)\"" } ?? ""
+            let preAttr = block.info.isRawMarkdown ? " data-type=\"raw-markdown\"" : language.map { " data-language=\"\($0)\"" } ?? ""
             let codeAttr = language.map { " class=\"language-\($0)\"" } ?? ""
             return "<pre\(preAttr)><code\(codeAttr)>\(code)</code></pre>" + indented(node.children)
         case .divider:
@@ -117,7 +119,9 @@ public enum RichEditorSerializer {
     /// hold the cell's blocks as HTML, header cells are `<th>`.
     static func tableHTML(_ table: EditorTable) -> String {
         let cellStyle = "border:1px solid #D9D9D6;padding:6px 8px;vertical-align:top;text-align:left"
-        var out = "<table data-type=\"table\" style=\"border-collapse:collapse;width:100%;margin:4px 0\">"
+        let align = table.alignments.contains { $0 != .none }
+            ? " data-align=\"\(table.alignments.map(\.rawValue).joined(separator: ","))\"" : ""
+        var out = "<table data-type=\"table\"\(align) style=\"border-collapse:collapse;width:100%;margin:4px 0\">"
         for (r, row) in table.rows.enumerated() {
             let header = table.hasHeaderRow && r == 0
             let tag = header ? "th" : "td"
@@ -169,149 +173,10 @@ public enum RichEditorSerializer {
         markdown(blocks: EditorDocument.blocks(from: s))
     }
 
+    /// Blocks still as loaded from Markdown are written back as they were.
     static func markdown(blocks: [EditorBlock]) -> String {
-        var lines: [String] = []
-        markdown(tree(blocks), indent: "", into: &lines)
-        while lines.last == "" { lines.removeLast() }
-        return lines.joined(separator: "\n")
+        EditorMarkdownWriter.markdown(blocks)
     }
-
-    private static func markdown(_ nodes: [Node], indent: String, into lines: inout [String]) {
-        var ordinal = 0
-        for (i, node) in nodes.enumerated() {
-            let block = node.block
-            let type = block.info.type
-            let listLike = type.hasMarker
-            ordinal = type == .numberedList ? ordinal + 1 : 0
-            if i > 0, !(nodes[i - 1].block.info.type.hasMarker && listLike), lines.last != "" {
-                lines.append("")
-            }
-
-            let text = inlineMarkdown(block)
-            switch type {
-            case .bulletList, .numberedList, .todo, .toggle:
-                let marker: String
-                switch type {
-                case .numberedList: marker = "\(ordinal). "
-                case .todo: marker = block.info.checked ? "- [x] " : "- [ ] "
-                default: marker = "- "
-                }
-                let continuation = indent + String(repeating: " ", count: type == .numberedList ? marker.count : 2)
-                lines.append(indent + marker + hardBreaks(text, continuation))
-                if let first = node.children.first {
-                    // Nested lists stay tight; other children need a blank line
-                    // or they'd continue the item's paragraph.
-                    if !first.block.info.type.hasMarker { lines.append("") }
-                    markdown(node.children, indent: continuation, into: &lines)
-                }
-                continue
-            case .heading1, .heading2, .heading3:
-                lines.append(indent + String(repeating: "#", count: type.headingLevel ?? 2) + " " + text)
-            case .quote:
-                lines.append(indent + "> " + hardBreaks(text, indent + "> "))
-            case .callout:
-                lines.append(indent + "> " + (block.info.emoji ?? "💡") + " " + hardBreaks(text, indent + "> "))
-            case .codeBlock:
-                let fence = block.text.contains("```") ? "````" : "```"
-                lines.append(indent + fence + (block.info.language ?? ""))
-                for line in block.text.components(separatedBy: EditorStyling.lineBreak) { lines.append(indent + line) }
-                lines.append(indent + fence)
-            case .divider:
-                lines.append(indent + "---")
-            case .image:
-                if let image = block.image, !image.source.isEmpty {
-                    let src = image.source.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: ")", with: "%29")
-                    lines.append(indent + "![\(escapeMarkdown(image.alt))](\(src))")
-                }
-            case .paragraph:
-                if !text.isEmpty { lines.append(indent + escapeLineStart(hardBreaks(text, indent))) }
-            case .table:
-                if let table = block.table { lines += markdownTable(table).map { indent + $0 } }
-            }
-            if !node.children.isEmpty {
-                lines.append("")
-                markdown(node.children, indent: indent, into: &lines)
-            }
-        }
-    }
-
-    /// GitHub-style pipe table. Markdown tables need a header row, so a table
-    /// without one gets an empty header. Multi-line cells use `<br>`.
-    static func markdownTable(_ table: EditorTable) -> [String] {
-        func cell(_ blocks: [EditorBlock]) -> String {
-            markdown(blocks: blocks)
-                .replacingOccurrences(of: "\n\n", with: "<br>")
-                .replacingOccurrences(of: "\n", with: "<br>")
-                .replacingOccurrences(of: "|", with: "\\|")
-        }
-        func line(_ cells: [String]) -> String { "| " + cells.joined(separator: " | ") + " |" }
-        let columns = max(table.columnCount, 1)
-        let rows = table.rows.map { line($0.map(cell)) }
-        let separator = line(Array(repeating: "---", count: columns))
-        if table.hasHeaderRow {
-            return [rows[0], separator] + rows.dropFirst()
-        }
-        return [line(Array(repeating: " ", count: columns)), separator] + rows
-    }
-
-    private static func hardBreaks(_ text: String, _ continuation: String) -> String {
-        text.replacingOccurrences(of: EditorStyling.lineBreak, with: "\\\n" + continuation)
-    }
-
-    private static func inlineMarkdown(_ block: EditorBlock) -> String {
-        let s = block.content
-        guard s.length > 0 else { return "" }
-        let ns = s.string as NSString
-        var out = ""
-        s.enumerateAttributes(in: NSRange(location: 0, length: s.length)) { attrs, r, _ in
-            let raw = ns.substring(with: r)
-            let inline = InlineInfo(attrs)
-            var text: String
-            if inline.code {
-                let fence = raw.contains("`") ? "``" : "`"
-                text = fence + raw + fence
-            } else {
-                text = escapeMarkdown(raw)
-                if inline.strike { text = wrap(text, "~~") }
-                if inline.italic { text = wrap(text, "*") }
-                if inline.bold { text = wrap(text, "**") }
-                if inline.underline && inline.link == nil { text = wrap(text, "<u>", "</u>") }
-            }
-            if let link = inline.link {
-                let url = link.absoluteString.replacingOccurrences(of: ")", with: "%29").replacingOccurrences(of: " ", with: "%20")
-                text = "[\(text)](\(url))"
-            }
-            out += text
-        }
-        return out
-    }
-
-    /// Wraps the non-space core so `** bold**` never happens.
-    private static func wrap(_ text: String, _ open: String, _ close: String? = nil) -> String {
-        let leading = String(text.prefix { $0 == " " })
-        let trailing = String(text.reversed().prefix { $0 == " " })
-        let core = text.trimmingCharacters(in: .whitespaces)
-        guard !core.isEmpty else { return text }
-        return leading + open + core + (close ?? open) + trailing
-    }
-
-    private static func escapeMarkdown(_ text: String) -> String {
-        var out = ""
-        for c in text {
-            if "\\*_`[]<".contains(c) { out.append("\\") }
-            out.append(c)
-        }
-        return out
-    }
-
-    /// Stops body text that happens to start like Markdown syntax ("# ",
-    /// "- ", "1. ", "> ") from turning into structure.
-    private static func escapeLineStart(_ line: String) -> String {
-        let range = NSRange(line.startIndex..., in: line)
-        guard lineStartSyntax.firstMatch(in: line, range: range) != nil else { return line }
-        return "\\" + line
-    }
-    private static let lineStartSyntax = try! NSRegularExpression(pattern: #"^(#{1,6}\s|[-+]\s|\d+[.)]\s|>|-{3,}\s*$)"#)
 
     // MARK: - Plain text
 
@@ -326,15 +191,15 @@ public enum RichEditorSerializer {
     }
 
     private static func plainText(_ nodes: [Node], depth: Int, into lines: inout [String]) {
-        var ordinal = 0
+        var ordinal: Int?
         let indent = String(repeating: "  ", count: depth)
         for node in nodes {
             let block = node.block
-            ordinal = block.info.type == .numberedList ? ordinal + 1 : 0
+            ordinal = block.info.type == .numberedList ? (ordinal ?? (block.info.listStart ?? 1) - 1) + 1 : nil
             let prefix: String
             switch block.info.type {
             case .bulletList: prefix = "• "
-            case .numberedList: prefix = "\(ordinal). "
+            case .numberedList: prefix = "\(ordinal ?? 1). "
             case .todo: prefix = block.info.checked ? "☑ " : "☐ "
             case .toggle: prefix = "▸ "
             case .quote: prefix = "> "

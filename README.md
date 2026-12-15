@@ -165,7 +165,7 @@ RichContentEditor(controller: editor, placeholder: "Untitled")
     .richContentStyle(.standard)
 
 editor.html          // lossless, email-safe HTML: load it back to keep editing
-editor.markdown      // GitHub Markdown
+editor.markdown      // GitHub Markdown; unedited Markdown comes back byte for byte
 editor.plainText     // "• ", "1. ", "☐ ", "> " prefixes
 editor.load(.markdown(notes))               // any RichContent: HTML, Markdown, plain, attributed
 editor.onChange = { autosave($0.html) }
@@ -257,7 +257,22 @@ HTML is the lossless format: to-dos are `<ul data-type="todo">` with
 colors `<span data-color>` / `data-highlight` with inline styles, nesting
 inside `<li>` or `<div data-type="indent">`. It renders sensibly in mail
 clients and in `RichContentView`. Markdown keeps structure but not colors,
-callout styling or toggle state (toggles become list items). Tables export
+callout styling or toggle state (toggles become list items).
+
+**Markdown files stay as they are.** After `load(.markdown(text))`,
+`editor.markdown` returns exactly `text` (markers, escapes, blank lines, CRLF,
+trailing newline) and an edit rewrites only the blocks it touches, so the
+editor can open files other tools write too. Edited blocks keep their heading
+level (1–6), list marker and number, soft / hard line breaks and table
+alignment, and only characters that would change the meaning are escaped.
+Markdown the editor has no block for (front matter, HTML, link and footnote
+definitions, `$$` math, quotes holding lists …) is shown as editable raw text
+in a code box and written back as typed. Numbers of later list items aren't
+changed when you insert or delete one; only the first item of a list takes
+over its start number. Use `.markdown(_:)` for this: `.auto` and `.mixed`
+may join several formats and are converted.
+
+Tables export
 as `<table data-type="table">` (`<th>` for the header row, any blocks in
 cells), as Markdown pipe tables (line breaks as `<br>`), and as
 tab-separated rows in plain text.
@@ -348,7 +363,8 @@ all projects).
 
 ## Not covered yet
 
-- Reference-style Markdown images (`![alt][ref]`) show their alt text only.
+- Reference-style Markdown images (`![alt][ref]`) show their alt text only (raw Markdown in the editor).
+- Editor: Markdown table alignment is kept but not shown.
 - Editor: merged table cells and column widths, mentions / dates, synced blocks, columns, page links,
   toggle headings, image captions / resizing, and code syntax highlighting.
 - `cid:` inline attachment images: map them to `data:` URLs before passing the HTML.

@@ -202,6 +202,17 @@ struct MyBarButtons: View {
 }
 ```
 
+## Markdown files
+
+```swift
+editor.load(.markdown(text))            // not .auto: keeps the exact source
+editor.onChange = { editor in
+    let markdown = editor.markdown      // == text until something is edited
+    if markdown != lastSaved { scheduleSave(markdown) }   // also fires on load
+}
+editor.configuration.allowedBlocks.subtract([.toggle, .callout])   // no Markdown for these
+```
+
 ## Export
 
 ```swift

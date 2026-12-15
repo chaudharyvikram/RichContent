@@ -53,7 +53,10 @@ read `html` / `markdown` / `plainText` / `replyHTML()` out of it.
    `!editor.allImagesUploaded` (uploading or failed). Without one, images are
    embedded as `data:` URLs (large; many mail clients won't show them).
 8. **Persist `editor.html`** (lossless: to-dos, toggles, callouts, colors,
-   nesting). Markdown/plain text drop information.
+   nesting). Markdown/plain text drop information. **Exception: Markdown
+   files.** Load them with `.markdown(text)` (not `.auto`) and save
+   `editor.markdown`: unedited text comes back byte for byte and only edited
+   blocks are rewritten. Colors and callout styling can't be saved that way.
 9. Configure the editor with `RichEditorConfiguration` (`.email` for mail:
    no toggles/callouts). Changing `controller.configuration` at runtime is
    supported.
@@ -62,6 +65,7 @@ read `html` / `markdown` / `plainText` / `replyHTML()` out of it.
 
 - **Email/message detail screen** → recipe "Viewer" (SwiftUI or UIKit).
 - **Notes-style editor** → recipe "Editor"; save `editor.html` in `onChange`.
+- **Editor for Markdown files** → recipe "Markdown files".
 - **Reply / forward** → recipe "Reply": `quotedOriginal` + `replyHTML()`.
 - **Fewer toolbar buttons** → `configuration.toolbarTools = [.bold, .italic, …]`
   or `.basic`; per bar: `.richEditorToolbar(editor, tools:)`.

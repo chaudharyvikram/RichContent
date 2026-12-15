@@ -1,8 +1,10 @@
 import UIKit
 
 /// Turns any `RichContent` (HTML, Markdown, plain, attributed, mixed) into
-/// editor blocks. HTML goes through `EditorHTMLParser`, Markdown through
-/// Apple's parser (block structure from `presentationIntent`), plain text is
+/// editor blocks. HTML goes through `EditorHTMLParser`, `.markdown` through
+/// `EditorMarkdownParser` (keeps the exact source), Markdown inside `.auto` /
+/// `.mixed` content and parsed `AttributedString`s through Apple's parser
+/// (block structure from `presentationIntent`), plain text is
 /// read line by line, and already-rendered attributed text is mapped by its
 /// fonts, list markers and quote bars.
 @MainActor
@@ -13,11 +15,13 @@ enum EditorImporter {
     }
 
     static func blocks(from content: RichContent) -> [EditorBlock] {
+        // One Markdown document: keep its source, so it exports unchanged.
+        if case .markdown(let text) = content { return markdownBlocks(text) }
         var result: [EditorBlock] = []
         for part in content.flattened {
             switch part {
             case .plain(let text): result += plainBlocks(text)
-            case .markdown(let text): result += markdownBlocks(text)
+            case .markdown(let text): result += parsedMarkdownBlocks(text)
             case .html(let html): result += EditorHTMLParser.blocks(fromHTML: html)
             case .attributed(let attributed):
                 if attributed.runs.contains(where: { $0.presentationIntent != nil }) {
@@ -92,7 +96,13 @@ enum EditorImporter {
 
     // MARK: - Markdown
 
+    /// Blocks that remember their source (see `MarkdownBlockSource`).
     static func markdownBlocks(_ markdown: String) -> [EditorBlock] {
+        EditorMarkdownParser.blocks(markdown)
+    }
+
+    /// Markdown that is part of other content.
+    private static func parsedMarkdownBlocks(_ markdown: String) -> [EditorBlock] {
         let options = AttributedString.MarkdownParsingOptions(
             allowsExtendedAttributes: true,
             interpretedSyntax: .full,
@@ -264,7 +274,9 @@ enum EditorImporter {
             return block
         }
         if let heading {
-            return EditorBlock(heading == 1 ? .heading1 : heading == 2 ? .heading2 : .heading3, level: level)
+            var block = EditorBlock(heading == 1 ? .heading1 : heading == 2 ? .heading2 : .heading3, level: level)
+            if heading > 3 { block.info.headingLevel = heading }
+            return block
         }
         if let item = listItem, let list = innermostList {
             // The first paragraph of an item is the item; later ones are children.

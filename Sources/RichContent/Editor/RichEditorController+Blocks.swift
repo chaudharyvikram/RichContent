@@ -137,7 +137,9 @@ extension RichEditorController {
 
     private func newInfo(_ type: RichBlockType, from old: BlockInfo, hasChildren: Bool) -> BlockInfo {
         var info = BlockInfo(type: type, level: old.level)
+        info.source = old.source
         switch type {
+        case .numberedList: info.listStart = old.listStart
         case .todo: info.checked = old.type == .todo ? old.checked : false
         case .callout:
             info.emoji = old.emoji ?? "💡"
@@ -266,7 +268,12 @@ extension RichEditorController {
     }
 
     public func setCodeLanguage(_ language: String?) {
-        updateCurrentInfo(actionName: "Code Language") { if $0.type == .codeBlock { $0.language = language } }
+        updateCurrentInfo(actionName: "Code Language") {
+            guard $0.type == .codeBlock else { return }
+            $0.language = language
+            // Raw Markdown with a language becomes real code.
+            if language != nil { $0.isRawMarkdown = false }
+        }
     }
 
     /// Text color (or background, for a callout's box) of the whole block.
