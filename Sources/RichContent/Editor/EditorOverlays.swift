@@ -290,7 +290,7 @@ final class EditorSelectionToolbar: UIView {
 // MARK: - Slash menu
 
 /// The "/" command list, anchored under the caret.
-final class EditorSlashMenuView: UIView, UITableViewDataSource, UITableViewDelegate {
+final class EditorSlashMenuView: UIView, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
     weak var textView: RichEditorTextView?
     private let table = UITableView(frame: .zero, style: .plain)
     private var sections: [(String, [RichEditorCommand])] = []
@@ -315,6 +315,17 @@ final class EditorSlashMenuView: UIView, UITableViewDataSource, UITableViewDeleg
         table.dataSource = self
         table.delegate = self
         table.register(SlashCell.self, forCellReuseIdentifier: "cell")
+        // The menu is sized during the text view's layout, and its own
+        // layoutSubviews may not run before the next touch: a table left at
+        // zero size still draws its rows but can't be tapped.
+        table.frame = bounds
+        table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // Rows are picked with a tap of our own: the text view's text
+        // interaction taps (which skip its gestureRecognizerShouldBegin) would
+        // otherwise take every touch on the menu, and the row never selects.
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        tap.delegate = self
+        table.addGestureRecognizer(tap)
         addSubview(table)
         accessibilityLabel = "Commands"
     }
@@ -327,7 +338,13 @@ final class EditorSlashMenuView: UIView, UITableViewDataSource, UITableViewDeleg
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 12).cgPath
     }
 
+    /// What the table shows now: `show` is called on every layout pass of the
+    /// text view, and reloading mid-touch would cancel the tap on a row.
+    private var shown: (results: [RichEditorCommand], selection: Int, grouped: Bool)?
+
     func show(_ state: SlashState, grouped: Bool) {
+        if let shown, shown.results == state.results, shown.selection == state.selection, shown.grouped == grouped { return }
+        shown = (state.results, state.selection, grouped)
         if grouped {
             var order: [String] = []
             var map: [String: [RichEditorCommand]] = [:]
@@ -341,9 +358,32 @@ final class EditorSlashMenuView: UIView, UITableViewDataSource, UITableViewDeleg
         }
         selected = state.selection < state.results.count ? state.results[state.selection] : nil
         table.reloadData()
+        needsReveal = true
+        revealSelectionIfNeeded()
+    }
+
+    private var needsReveal = false
+
+    /// Scrolls the highlighted row into view once the menu has its size (it
+    /// is sized after `show`: scrolling a zero-height table lands anywhere).
+    func revealSelectionIfNeeded() {
+        guard needsReveal, table.bounds.height > 0 else { return }
+        needsReveal = false
         if let selected, let path = indexPath(of: selected) {
             table.scrollToRow(at: path, at: .none, animated: false)
         }
+    }
+
+    @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+        guard let path = table.indexPathForRow(at: recognizer.location(in: table)) else { return }
+        textView?.editorController?.run(sections[path.section].1[path.row])
+    }
+
+    /// The text view's own recognizers wait for the menu's tap to fail.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let other = otherGestureRecognizer.view else { return false }
+        return !other.isDescendant(of: self)
     }
 
     func preferredSize(maxHeight: CGFloat) -> CGSize {

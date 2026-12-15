@@ -272,7 +272,8 @@ public final class RichEditorTextView: UITextView {
             ? below : caret.minY - size.height - 6
         slashMenu.frame = CGRect(x: x, y: y, width: min(size.width, bounds.width - 16), height: size.height)
         slashMenu.isHidden = false
-        bringSubviewToFront(slashMenu)
+        slashMenu.revealSelectionIfNeeded()
+        if subviews.last !== slashMenu { bringSubviewToFront(slashMenu) }
     }
 
     private func positionSelectionToolbar() {
