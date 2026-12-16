@@ -150,6 +150,7 @@ public final class RichEditorTextView: UITextView {
     func configurationDidChange() {
         guard let controller = editorController else { return }
         apply(controller.style)
+        for table in tableViews.values { table.updateCellFormats(from: controller.configuration) }
         updateOverlays()
     }
 
@@ -523,7 +524,11 @@ public final class RichEditorTextView: UITextView {
     }
 
     public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), UIPasteboard.general.hasImages { return true }
+        if action == #selector(paste(_:)), UIPasteboard.general.hasImages,
+           editorController?.canPasteImages(from: .general) ?? true { return true }
+        // The system's own Underline (Format menu).
+        if action == #selector(toggleUnderline(_:)),
+           editorController?.configuration.allowedInlineFormats.contains(.underline) == false { return false }
         return super.canPerformAction(action, withSender: sender)
     }
 
@@ -545,12 +550,13 @@ public final class RichEditorTextView: UITextView {
         key("\t", .shift, "Outdent", #selector(shiftTabKey), priority: true)
         key("\r", .shift, "Line Break", #selector(lineBreakKey))
         key("\r", .command, "Check / Expand", #selector(commandReturn))
-        key("b", .command, "Bold", #selector(boldKey))
-        key("i", .command, "Italic", #selector(italicKey))
-        key("u", .command, "Underline", #selector(underlineKey))
-        key("s", [.command, .shift], "Strikethrough", #selector(strikeKey))
-        key("e", .command, "Inline Code", #selector(codeKey))
-        key("k", .command, "Link", #selector(linkKey))
+        let formats = editorController?.configuration.allowedInlineFormats ?? Set(RichInlineFormat.allCases)
+        if formats.contains(.bold) { key("b", .command, "Bold", #selector(boldKey)) }
+        if formats.contains(.italic) { key("i", .command, "Italic", #selector(italicKey)) }
+        if formats.contains(.underline) { key("u", .command, "Underline", #selector(underlineKey)) }
+        if formats.contains(.strikethrough) { key("s", [.command, .shift], "Strikethrough", #selector(strikeKey)) }
+        if formats.contains(.code) { key("e", .command, "Inline Code", #selector(codeKey)) }
+        if formats.contains(.link) { key("k", .command, "Link", #selector(linkKey)) }
         key("d", .command, "Duplicate Block", #selector(duplicateKey))
         key(UIKeyCommand.inputUpArrow, [.command, .shift], "Move Block Up", #selector(moveUpKey))
         key(UIKeyCommand.inputDownArrow, [.command, .shift], "Move Block Down", #selector(moveDownKey))
@@ -627,7 +633,13 @@ public final class RichEditorTextView: UITextView {
         return controller
     }
 
-    func presentImagePicker() {
+    /// Asks for an image the way the configuration allows: the photo library,
+    /// or a link with `imagesByLinkOnly`.
+    func presentImagePrompt() {
+        if editorController?.configuration.imagesByLinkOnly == true { presentImageURLPrompt() } else { presentImagePicker() }
+    }
+
+    private func presentImagePicker() {
         guard let presenter = presentingController else { return }
         var config = PHPickerConfiguration()
         config.filter = .images

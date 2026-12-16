@@ -5,6 +5,20 @@ import Combine
 /// shortcuts, "Turn into" and the toolbars offer (e.g. no toggles in email).
 public struct RichEditorConfiguration {
     public var allowedBlocks: Set<RichBlockType> = Set(RichBlockType.allCases)
+    /// Inline formats the toolbars, keyboard shortcuts and Markdown shortcuts
+    /// offer. Pasted text loses the others. Text that already has one (in a
+    /// loaded document) keeps it and is saved with it.
+    public var allowedInlineFormats: Set<RichInlineFormat> = Set(RichInlineFormat.allCases)
+    /// Text and background colors, in the "/" menu, the block handle menu and
+    /// the toolbars. When `false`, pasted text loses its colors; colors
+    /// already in a loaded document stay.
+    public var allowsColors = true
+    /// Images only by their address: "Image from link" stays, and the format
+    /// bar's Image button asks for a link. The photo picker, pasted picture
+    /// data and `insertImage(_:alt:)` are off, even with an `imageUploader`.
+    /// Pasted images that have a link are kept (`.image` must be in
+    /// `allowedBlocks`), and so are pictures already in a loaded document.
+    public var imagesByLinkOnly = false
     /// ⋮⋮ handle beside the current block: tap for block actions, drag to move.
     public var showsBlockHandles = true
     /// Floating format bar while text is selected.

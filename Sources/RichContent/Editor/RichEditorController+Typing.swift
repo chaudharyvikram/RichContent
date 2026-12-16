@@ -37,6 +37,7 @@ public struct RichEditorCommand: Identifiable, Equatable {
             (.image, "Upload or embed with a link.", ["image", "photo", "picture", "img", "media"])
         ]
         for (type, subtitle, keywords) in blocks where config.allowedBlocks.contains(type) {
+            if type == .image, config.imagesByLinkOnly { continue }     // only "Image from link", below
             commands.append(RichEditorCommand(id: type.rawValue, title: type.title, subtitle: type == .image ? "Choose from your photos." : subtitle,
                                               symbolName: type.symbolName, section: type == .image ? "Media" : "Basic blocks",
                                               keywords: keywords, action: .block(type)))
@@ -46,12 +47,13 @@ public struct RichEditorCommand: Identifiable, Equatable {
                                               symbolName: "link", section: "Media", keywords: ["image", "url", "link", "embed"],
                                               action: .imageFromURL))
         }
-        for color in RichColor.allCases {
+        let colors = config.allowsColors ? RichColor.allCases : []
+        for color in colors {
             commands.append(RichEditorCommand(id: "color-\(color.rawValue)", title: color == .default ? "Default color" : color.title,
                                               subtitle: "Text color", symbolName: "textformat", section: "Color",
                                               keywords: [color.rawValue, "color", "colour", "text"], action: .textColor(color)))
         }
-        for color in RichColor.allCases where color != .default {
+        for color in colors where color != .default {
             commands.append(RichEditorCommand(id: "background-\(color.rawValue)", title: "\(color.title) background",
                                               subtitle: "Highlight", symbolName: "highlighter", section: "Color",
                                               keywords: [color.rawValue, "background", "highlight", "bg"], action: .background(color)))
@@ -388,9 +390,10 @@ extension RichEditorController {
         return true
     }
 
-    private static let inlineMarkers: [(String, (inout InlineInfo) -> Void)] = [
-        ("**", { $0.bold = true }), ("__", { $0.bold = true }), ("~~", { $0.strike = true }),
-        ("*", { $0.italic = true }), ("_", { $0.italic = true }), ("~", { $0.strike = true }), ("`", { $0.code = true })
+    private static let inlineMarkers: [(String, RichInlineFormat, (inout InlineInfo) -> Void)] = [
+        ("**", .bold, { $0.bold = true }), ("__", .bold, { $0.bold = true }), ("~~", .strikethrough, { $0.strike = true }),
+        ("*", .italic, { $0.italic = true }), ("_", .italic, { $0.italic = true }), ("~", .strikethrough, { $0.strike = true }),
+        ("`", .code, { $0.code = true })
     ]
 
     /// `**bold**`, `*italic*`, `_italic_`, `~strike~`, `` `code` `` format when
@@ -399,7 +402,8 @@ extension RichEditorController {
         guard let s = storage, !p.isTrailing, typed.count == 1, "*_~`".contains(typed) else { return false }
         let before = (s.string as NSString).substring(with: NSRange(location: p.range.location, length: location - p.range.location))
 
-        for (marker, apply) in Self.inlineMarkers where marker.hasSuffix(typed) {
+        for (marker, format, apply) in Self.inlineMarkers
+        where marker.hasSuffix(typed) && configuration.allowedInlineFormats.contains(format) {
             let closingTyped = String(marker.dropLast())        // already in the text
             guard before.hasSuffix(closingTyped) else { continue }
             let body = String(before.dropLast(closingTyped.count))
@@ -517,7 +521,7 @@ extension RichEditorController {
         }
         switch command.action {
         case .block(let type):
-            if type == .image { tv.presentImagePicker() } else { setBlock(type) }
+            if type == .image { tv.presentImagePrompt() } else { setBlock(type) }
         case .imageFromURL: tv.presentImageURLPrompt()
         case .textColor(let color): setBlockColor(color)
         case .background(let color): setBlockColor(color, background: true)

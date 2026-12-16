@@ -235,6 +235,9 @@ blocks; multi-line plain text becomes blocks ("- ", "1. ", "[ ] " understood).
 ```swift
 var config = RichEditorConfiguration()          // or .email: no toggles / callouts
 config.allowedBlocks.remove(.image)              // limits /, shortcuts, menus, paste
+config.allowedInlineFormats.remove(.underline)   // limits ⌘U, toolbars, shortcuts, paste
+config.allowsColors = false                      // no Color menus, "/" colors or pasted colors
+config.imagesByLinkOnly = true                   // Image from link only: no photo picker or pasted pictures
 config.showsBlockHandles = false
 config.showsSelectionToolbar = true
 config.markdownShortcuts = true
@@ -243,6 +246,28 @@ config.loadsRemoteImages = true
 config.commandHint = "Type '/' for commands"
 let editor = RichEditorController(style: .email, configuration: config)
 ```
+
+Everything is allowed by default. Turning a format off stops it from being
+offered, typed or pasted (the pasted text stays, without the format); a
+document that already uses it still shows it and saves it unchanged.
+
+**Markdown-only editor.** To offer only what Markdown can store, with images
+only by link:
+
+```swift
+var config = RichEditorConfiguration()
+config.allowedBlocks.subtract([.toggle, .callout])
+config.allowedInlineFormats.remove(.underline)   // Markdown has no underline; it would be saved as <u>
+config.allowsColors = false
+config.imagesByLinkOnly = true
+let editor = RichEditorController(content: .markdown(text), configuration: config)
+```
+
+With `imagesByLinkOnly`, `/image` and the format bar's Image button ask for
+an address. Pasted images are kept when they have one (so an image block can
+be cut and pasted); picture data is left out and the text around it stays.
+That includes a picture embedded in the document as a `data:` URL: it stays
+when loaded and can be moved with its handle, but not cut and pasted.
 
 **Colors.** Every Color menu (block handle, selection toolbar, format bar)
 has two expanded sections, "Text colors" and "Background colors", each
@@ -322,7 +347,8 @@ Tools: `addBlock`, `turnInto`, `bold`, `italic`, `underline`, `strikethrough`,
 `code`, `link`, `color`, `todo`, `bulletList`, `numberedList`, `toggle`,
 `outdent`, `indent`, `image`, `table`, `undo`, `redo`, `hideKeyboard`. Tools
 the configuration rules out (Image / Table without `.image` / `.table` in
-`allowedBlocks`, `addBlock` without `slashCommands`) stay hidden.
+`allowedBlocks`, Underline without `.underline` in `allowedInlineFormats`,
+Color without `allowsColors`, `addBlock` without `slashCommands`) stay hidden.
 
 ### Image uploads
 

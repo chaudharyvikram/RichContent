@@ -15,12 +15,12 @@ from the system picker.
 
 | Way | Behaviour | Controlled by |
 |---|---|---|
-| `/` menu | Blocks, media, colors, duplicate / move / delete; type to filter; arrows + Return on hardware keyboards. Format-bar `+` opens it. | `slashCommands`, `allowedBlocks` |
-| Markdown shortcuts | At block start: `- ` `* ` `+ ` bullets, `1. ` numbers, `[] ` / `[x] ` to-dos, `#`–`###` headings, `> ` toggle, `" ` quote, ```` ``` ```` code, `---` divider. Inline on the closing marker: `**bold**`, `*italic*` / `_italic_`, `~strike~`, `` `code` ``. Undo restores the typed text. | `markdownShortcuts`, `allowedBlocks` |
-| Selection toolbar | Under selected text: Turn into, B I U S, code, link, color. | `showsSelectionToolbar` |
-| Block handle ⋮⋮ | Tap: Turn into, Color, Check / Expand, Icon, Language, Indent / Outdent, Move, Duplicate, Delete. Drag: move the block with its children. | `showsBlockHandles` |
+| `/` menu | Blocks, media, colors, duplicate / move / delete; type to filter; arrows + Return on hardware keyboards. Format-bar `+` opens it. | `slashCommands`, `allowedBlocks`, `allowsColors`, `imagesByLinkOnly` |
+| Markdown shortcuts | At block start: `- ` `* ` `+ ` bullets, `1. ` numbers, `[] ` / `[x] ` to-dos, `#`–`###` headings, `> ` toggle, `" ` quote, ```` ``` ```` code, `---` divider. Inline on the closing marker: `**bold**`, `*italic*` / `_italic_`, `~strike~`, `` `code` ``. Undo restores the typed text. | `markdownShortcuts`, `allowedBlocks`, `allowedInlineFormats` |
+| Selection toolbar | Under selected text: Turn into, B I U S, code, link, color. | `showsSelectionToolbar`, `allowedInlineFormats`, `allowsColors` |
+| Block handle ⋮⋮ | Tap: Turn into, Color, Check / Expand, Icon, Language, Indent / Outdent, Move, Duplicate, Delete. Drag: move the block with its children. | `showsBlockHandles`, `allowsColors` |
 | Format bar | Buttons from `toolbarTools`. | `toolbarTools`, `.richEditorToolbar(_:tools:)` |
-| Hardware keyboard | ⌘B ⌘I ⌘U, ⇧⌘S strike, ⌘E code, ⌘K link, Tab / ⇧Tab, ⇧↩ line break, ⌘↩ check / expand, ⌘D duplicate, ⇧⌘↑ / ↓ move, ⌥⌘0–8 turn into. | always on |
+| Hardware keyboard | ⌘B ⌘I ⌘U, ⇧⌘S strike, ⌘E code, ⌘K link, Tab / ⇧Tab, ⇧↩ line break, ⌘↩ check / expand, ⌘D duplicate, ⇧⌘↑ / ↓ move, ⌥⌘0–8 turn into. | `allowedInlineFormats` (format keys) |
 | VoiceOver | Rotor actions on the current block: check, expand, indent, outdent, move, duplicate, delete. | always on |
 
 Return continues lists / to-dos (unchecked); on an empty item it outdents,
@@ -48,7 +48,10 @@ Markdown pipe table, tab-separated plain text.
 Paste: HTML from Safari, Mail, Notes, Google Docs and Notion maps onto the
 same blocks; a URL pasted over a selection links it; images become image
 blocks; multi-line plain text becomes blocks (`- `, `1. `, `[ ] ` understood).
-Copy inside the editor keeps everything (HTML on the pasteboard).
+Copy inside the editor keeps everything (HTML on the pasteboard). Paste
+leaves out blocks that aren't in `allowedBlocks`, strips inline formats and
+colors that aren't allowed (the text stays), and with `imagesByLinkOnly`
+leaves out pictures without a link.
 
 Taps: checkbox toggles a to-do, arrow expands a toggle, callout icon changes
 the emoji, a failed-upload image offers Retry / Remove. The quoted original
@@ -61,7 +64,7 @@ the emoji, a failed-upload image offers Retry / Remove. The quoted original
 `.background(_)`, `.duplicate`, `.delete`, `.moveUp`, `.moveDown`) and
 `editor.run(_:)` are public, but the command catalogue and initializer are
 not: apps can't add custom commands or list them. Shape the menu with
-`allowedBlocks` and `slashCommands`; open it with
+`allowedBlocks`, `allowsColors`, `imagesByLinkOnly` and `slashCommands`; open it with
 `showCommandMenu()`.
 
 ## Document model (`editor.attributedText`)

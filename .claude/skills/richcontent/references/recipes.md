@@ -210,7 +210,12 @@ editor.onChange = { editor in
     let markdown = editor.markdown      // == text until something is edited
     if markdown != lastSaved { scheduleSave(markdown) }   // also fires on load
 }
-editor.configuration.allowedBlocks.subtract([.toggle, .callout])   // no Markdown for these
+
+// Offer only what Markdown can store (what a file already has is kept):
+editor.configuration.allowedBlocks.subtract([.toggle, .callout])
+editor.configuration.allowedInlineFormats.remove(.underline)       // would be saved as <u>
+editor.configuration.allowsColors = false
+editor.configuration.imagesByLinkOnly = true                       // no photo picker or pasted picture data
 ```
 
 ## Export
