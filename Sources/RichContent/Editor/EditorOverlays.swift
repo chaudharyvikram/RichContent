@@ -81,7 +81,9 @@ enum EditorMenus {
     static func block(_ controller: RichEditorController, info: BlockInfo) -> UIMenu {
         var sections: [UIMenuElement] = []
         if !info.type.isAttachment {
-            sections.append(UIMenu(options: .displayInline, children: [turnInto(controller), color(controller, wholeBlock: true)]))
+            var children = [turnInto(controller)]
+            if controller.configuration.allowsColors { children.append(color(controller, wholeBlock: true)) }
+            sections.append(UIMenu(options: .displayInline, children: children))
         }
         var specific: [UIMenuElement] = []
         switch info.type {
@@ -187,6 +189,8 @@ final class EditorSelectionToolbar: UIView {
     private let turnInto = UIButton(type: .system)
     private let colorButton = UIButton(type: .system)
     private var formatButtons: [RichInlineFormat: UIButton] = [:]
+    private lazy var formatSeparator = separator()
+    private lazy var colorSeparator = separator()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -216,7 +220,7 @@ final class EditorSelectionToolbar: UIView {
         turnInto.showsMenuAsPrimaryAction = true
         turnInto.accessibilityLabel = "Turn into"
         stack.addArrangedSubview(turnInto)
-        stack.addArrangedSubview(separator())
+        stack.addArrangedSubview(formatSeparator)
 
         for format in RichInlineFormat.allCases {
             let button = iconButton(format.symbolName, format.title) { [weak self] in
@@ -225,7 +229,7 @@ final class EditorSelectionToolbar: UIView {
             formatButtons[format] = button
             stack.addArrangedSubview(button)
         }
-        stack.addArrangedSubview(separator())
+        stack.addArrangedSubview(colorSeparator)
         colorButton.setImage(UIImage(systemName: "paintpalette", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
         colorButton.tintColor = .label
         colorButton.showsMenuAsPrimaryAction = true
@@ -254,8 +258,13 @@ final class EditorSelectionToolbar: UIView {
         config?.attributedTitle = title
         turnInto.configuration = config
         turnInto.menu = EditorMenus.turnInto(controller)
-        colorButton.menu = EditorMenus.color(controller, wholeBlock: false)
+        let configuration = controller.configuration
+        formatSeparator.isHidden = configuration.allowedInlineFormats.isEmpty
+        colorSeparator.isHidden = !configuration.allowsColors
+        colorButton.isHidden = !configuration.allowsColors
+        colorButton.menu = configuration.allowsColors ? EditorMenus.color(controller, wholeBlock: false) : nil
         for (format, button) in formatButtons {
+            button.isHidden = !configuration.allowedInlineFormats.contains(format)
             let on = controller.activeFormats.contains(format)
             button.tintColor = on ? controller.style.linkColor : .label
             button.backgroundColor = on ? controller.style.linkColor.withAlphaComponent(0.14) : .clear

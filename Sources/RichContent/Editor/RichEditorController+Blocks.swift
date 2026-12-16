@@ -4,9 +4,13 @@ extension RichEditorController {
 
     // MARK: - Inline formats
 
+    /// Adds the format to the selection (or what is typed next), or removes it
+    /// when it is active. Formats not in `configuration.allowedInlineFormats`
+    /// can only be removed.
     public func toggle(_ format: RichInlineFormat) {
         guard format != .link else { beginLinkEditing(); return }
         let turnOn = !activeFormats.contains(format)
+        guard !turnOn || configuration.allowedInlineFormats.contains(format) else { return }
         applyInline(actionName: format.title) { inline in
             switch format {
             case .bold: inline.bold = turnOn
@@ -19,15 +23,22 @@ extension RichEditorController {
         }
     }
 
-    /// Text color of the selection (or of what is typed next).
+    /// Text color of the selection (or of what is typed next). Without
+    /// `configuration.allowsColors` only `.default` (no color) does anything.
     public func setTextColor(_ color: RichColor) {
+        guard allows(color) else { return }
         applyInline(actionName: "Color") { $0.color = color == .default ? nil : color }
     }
 
-    /// Highlight of the selection (or of what is typed next).
+    /// Highlight of the selection (or of what is typed next). Without
+    /// `configuration.allowsColors` only `.default` (no color) does anything.
     public func setHighlight(_ color: RichColor) {
+        guard allows(color) else { return }
         applyInline(actionName: "Highlight") { $0.highlight = color == .default ? nil : color }
     }
+
+    /// Removing a color is always allowed.
+    private func allows(_ color: RichColor) -> Bool { color == .default || configuration.allowsColors }
 
     func applyInline(actionName: String, _ change: @escaping (inout InlineInfo) -> Void) {
         guard let tv = textView else { return }
@@ -53,9 +64,10 @@ extension RichEditorController {
     }
 
     /// Adds, changes or removes (`url == nil`) a link on `range`. With an empty
-    /// range, inserts `title` (or the URL) as linked text.
+    /// range, inserts `title` (or the URL) as linked text. Links can only be
+    /// removed when `configuration.allowedInlineFormats` has no `.link`.
     public func setLink(_ url: URL?, title: String? = nil, range: NSRange? = nil) {
-        guard let tv = textView else { return }
+        guard let tv = textView, url == nil || configuration.allowedInlineFormats.contains(.link) else { return }
         let target = range ?? tv.selectedRange
         guard NSMaxRange(target) <= tv.textStorage.length else { return }
         if target.length == 0 {
@@ -87,7 +99,7 @@ extension RichEditorController {
         guard configuration.allowedBlocks.contains(type) else { return }
         if type == .divider { insertDivider(); return }
         if type == .table { insertTable(); return }
-        if type == .image { textView?.presentImagePicker(); return }
+        if type == .image { textView?.presentImagePrompt(); return }
         guard let tv = textView else { return }
 
         if currentParagraph.isTrailing {
@@ -278,7 +290,7 @@ extension RichEditorController {
 
     /// Text color (or background, for a callout's box) of the whole block.
     public func setBlockColor(_ color: RichColor, background: Bool = false) {
-        guard let tv = textView else { return }
+        guard let tv = textView, allows(color) else { return }
         if background, blockType == .callout {
             updateCurrentInfo(actionName: "Color") { $0.color = color }
             return
@@ -318,8 +330,9 @@ extension RichEditorController {
     }
 
     /// Inserts an image block (uploaded with `imageUploader`, or embedded).
+    /// Does nothing with `configuration.imagesByLinkOnly`.
     public func insertImage(_ image: UIImage, alt: String = "") {
-        guard configuration.allowedBlocks.contains(.image) else { return }
+        guard configuration.allowedBlocks.contains(.image), !configuration.imagesByLinkOnly else { return }
         let scaled = image.scaledDown(toPixels: configuration.maxImagePixelSize)
         guard let dataURL = scaled.dataURL() else { return }
         var block = EditorBlock(.image, level: info(ofParagraphAt: selectedRange.location).level)
@@ -330,9 +343,10 @@ extension RichEditorController {
 
     /// Inserts an image block that loads from `url`.
     public func insertImage(url: URL, alt: String = "") {
-        guard configuration.allowedBlocks.contains(.image) else { return }
+        let image = EditorImage(source: url.absoluteString, alt: alt)
+        guard configuration.allowedBlocks.contains(.image), !configuration.imagesByLinkOnly || image.isLink else { return }
         var block = EditorBlock(.image, level: info(ofParagraphAt: selectedRange.location).level)
-        block.image = EditorImage(source: url.absoluteString, alt: alt)
+        block.image = image
         insertAttachmentBlock(block, actionName: "Image")
     }
 
@@ -453,20 +467,34 @@ extension RichEditorController {
 
     /// Paste: HTML (from the editor, Safari, Mail, Notes, Docs …) keeps its
     /// blocks and formats; images become image blocks; a URL over selected
-    /// text links it; multi-line plain text becomes blocks.
-    func handlePaste() -> Bool {
+    /// text links it; multi-line plain text becomes blocks. Formats, colors
+    /// and pictures the configuration doesn't allow are left out; the text stays.
+    func handlePaste(from pasteboard: UIPasteboard = .general) -> Bool {
         guard let tv = textView else { return false }
-        let pasteboard = UIPasteboard.general
+        let linkOnly = configuration.imagesByLinkOnly
         var blocks: [EditorBlock]?
+        var text: String?
 
         if let data = pasteboard.data(forPasteboardType: "public.html"), let html = String(data: data, encoding: .utf8) {
-            blocks = EditorHTMLParser.blocks(fromHTML: html)
-        } else if !pasteboard.hasStrings, pasteboard.hasImages, let image = pasteboard.image {
+            let parsed = EditorHTMLParser.blocks(fromHTML: html)
+            blocks = permitted(parsed)
+            // Nothing but pictures without a link: paste the text that came
+            // with them, unless it only stands in for them ("[Image]").
+            if linkOnly, blocks?.isEmpty == true, !parsed.isEmpty {
+                text = pasteboard.joinedText
+                if text == RichEditorSerializer.plainText(blocks: parsed) { text = nil }
+            }
+        } else if !linkOnly, !pasteboard.hasStrings, pasteboard.hasImages, let image = pasteboard.image {
             insertImage(image)
             return true
-        } else if let string = pasteboard.string {
+        } else {
+            text = linkOnly ? pasteboard.joinedText : pasteboard.string
+            // Only a picture: there is nothing to paste.
+            if text == nil, linkOnly, pasteboard.hasImages { return true }
+        }
+        if let string = text {
             let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+            if configuration.allowedInlineFormats.contains(.link), let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
                ["http", "https", "mailto"].contains(scheme), !trimmed.contains(" ") {
                 if tv.selectedRange.length > 0 { setLink(url); return true }
                 setLink(url, title: trimmed)
@@ -487,6 +515,41 @@ extension RichEditorController {
         insertBlocks(pasted)
         tv.scrollRangeToVisible(tv.selectedRange)
         return true
+    }
+
+    /// The edit menu offers Paste for a picture, unless pictures only come by
+    /// link and there is nothing else on the pasteboard.
+    func canPasteImages(from pasteboard: UIPasteboard) -> Bool {
+        !configuration.imagesByLinkOnly || pasteboard.hasStrings || pasteboard.hasURLs
+            || pasteboard.contains(pasteboardTypes: ["public.html"])
+    }
+
+    /// `blocks` without the inline formats, colors and pictures the
+    /// configuration doesn't allow, also inside toggles and table cells.
+    func permitted(_ blocks: [EditorBlock]) -> [EditorBlock] {
+        var removed = Set(RichInlineFormat.allCases).subtracting(configuration.allowedInlineFormats).map { $0.key ?? .link }
+        if !configuration.allowsColors { removed += [.richTextColor, .richHighlight] }
+        guard !removed.isEmpty || configuration.imagesByLinkOnly else { return blocks }
+
+        func clean(_ blocks: [EditorBlock]) -> [EditorBlock] {
+            blocks.compactMap { block in
+                if configuration.imagesByLinkOnly, let image = block.image, !image.isLink { return nil }
+                var block = block
+                if !removed.isEmpty, block.content.length > 0 {
+                    let content = NSMutableAttributedString(attributedString: block.content)
+                    for key in removed { content.removeAttribute(key, range: NSRange(location: 0, length: content.length)) }
+                    block.content = content
+                }
+                if !configuration.allowsColors { block.info.color = nil }
+                block.hiddenChildren = block.hiddenChildren.map(clean)
+                if var table = block.table {
+                    table.rows = table.rows.map { $0.map(clean) }
+                    block.table = table
+                }
+                return block
+            }
+        }
+        return clean(blocks)
     }
 
     /// Inserts blocks at the caret: the first one's text joins the current
@@ -558,7 +621,7 @@ extension RichEditorController {
     /// Shows the system color picker; the picked color is applied to the
     /// selection (or what's typed next), or to the whole block with `wholeBlock`.
     public func presentColorPicker(background: Bool, wholeBlock: Bool = false) {
-        guard let tv = textView, let presenter = tv.presentingController else { return }
+        guard configuration.allowsColors, let tv = textView, let presenter = tv.presentingController else { return }
         let range = tv.selectedRange
         let picker = UIColorPickerViewController()
         picker.title = background ? "Background color" : "Text color"
@@ -590,7 +653,7 @@ extension RichEditorController {
 
     /// Shows a link prompt for the selection / the link under the caret.
     public func beginLinkEditing() {
-        guard let tv = textView, let presenter = tv.presentingController else { return }
+        guard configuration.allowedInlineFormats.contains(.link), let tv = textView, let presenter = tv.presentingController else { return }
         let range = tv.selectedRange
         let existing = selectedLink
         let alert = UIAlertController(title: "Link",
@@ -674,6 +737,24 @@ final class ColorPickerCoordinator: NSObject, UIColorPickerViewControllerDelegat
 }
 
 // MARK: - Image helpers
+
+extension EditorImage {
+    /// The source is an address (a URL or a relative path), not picture data
+    /// or a reference that only works inside the app or message it came from.
+    var isLink: Bool {
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !trimmed.isEmpty && !["data:", "blob:", "cid:", "webkit-fake-url:"].contains { trimmed.hasPrefix($0) }
+    }
+}
+
+private extension UIPasteboard {
+    /// The text of every item (`string` is only the first item's, which may be
+    /// a picture), or the address when a URL is all there is.
+    var joinedText: String? {
+        let texts = (strings ?? []).filter { !$0.isEmpty }
+        return texts.isEmpty ? url?.absoluteString : texts.joined(separator: "\n")
+    }
+}
 
 extension UIImage {
     func scaledDown(toPixels maxPixels: CGFloat) -> UIImage {

@@ -19,7 +19,8 @@ public enum RichEditorTool: String, Hashable, CaseIterable, Sendable {
     case color
     case todo, bulletList, numberedList, toggle
     case outdent, indent
-    /// Photo library (needs `.image` in `allowedBlocks`).
+    /// Photo library, or a link prompt with `imagesByLinkOnly` (needs
+    /// `.image` in `allowedBlocks`).
     case image
     /// Inserts a table (needs `.table` in `allowedBlocks`); inside a table,
     /// a menu for rows, columns and the header row.
@@ -58,6 +59,23 @@ public enum RichEditorTool: String, Hashable, CaseIterable, Sendable {
         case .numberedList: return .numberedList
         case .toggle: return .toggle
         default: return nil
+        }
+    }
+}
+
+extension RichEditorConfiguration {
+    /// `false` for tools this configuration rules out (e.g. Image when images
+    /// aren't allowed): the format bar leaves them out.
+    func offers(_ tool: RichEditorTool) -> Bool {
+        switch tool {
+        case .addBlock: return slashCommands
+        case .bold, .italic, .underline, .strikethrough, .code: return allowedInlineFormats.contains(tool.inlineFormat!)
+        case .link: return allowedInlineFormats.contains(.link)
+        case .color: return allowsColors
+        case .todo, .bulletList, .numberedList, .toggle: return allowedBlocks.contains(tool.blockType!)
+        case .image: return allowedBlocks.contains(.image)
+        case .table: return allowedBlocks.contains(.table)
+        case .turnInto, .outdent, .indent, .undo, .redo, .hideKeyboard: return true
         }
     }
 }

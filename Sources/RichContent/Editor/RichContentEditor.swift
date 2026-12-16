@@ -165,20 +165,7 @@ private struct RichEditorToolbarContent: View {
     /// configuration rules out (e.g. Image when images aren't allowed).
     private var requested: [RichEditorTool] {
         var seen = Set<RichEditorTool>()
-        return (customTools ?? root.configuration.toolbarTools).filter { seen.insert($0).inserted && isAvailable($0) }
-    }
-
-    private func isAvailable(_ tool: RichEditorTool) -> Bool {
-        switch tool {
-        case .addBlock: return root.configuration.slashCommands
-        case .todo: return allowed.contains(.todo)
-        case .bulletList: return allowed.contains(.bulletList)
-        case .numberedList: return allowed.contains(.numberedList)
-        case .toggle: return allowed.contains(.toggle)
-        case .image: return allowed.contains(.image)
-        case .table: return allowed.contains(.table)
-        default: return true
-        }
+        return (customTools ?? root.configuration.toolbarTools).filter { seen.insert($0).inserted && root.configuration.offers($0) }
     }
 
     public var body: some View {
@@ -235,7 +222,7 @@ private struct RichEditorToolbarContent: View {
         case .indent:
             icon(tool, enabled: controller.canIndent) { controller.indent() }
         case .image:
-            icon(tool) { controller.textView?.presentImagePicker() }
+            icon(tool) { controller.textView?.presentImagePrompt() }
         case .table:
             if root.activeCellEditor != nil { tableMenu } else { icon(tool) { root.insertTable() } }
         case .undo:

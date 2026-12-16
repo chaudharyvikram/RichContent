@@ -156,6 +156,9 @@ Presets `.standard`, `.email` (no toggles/callouts, no command hint).
 | Field | Default | |
 |---|---|---|
 | `allowedBlocks: Set<RichBlockType>` | all | limits "/", shortcuts, menus, paste, toolbar |
+| `allowedInlineFormats: Set<RichInlineFormat>` | all | limits keyboard shortcuts, toolbars, Markdown shortcuts, paste; existing formatting stays |
+| `allowsColors` | `true` | Color menus, "/" colors, pasted colors; existing colors stay |
+| `imagesByLinkOnly` | `false` | images only from an address: no photo picker, pasted picture data or `insertImage(_:alt:)` |
 | `showsBlockHandles` | `true` | ⋮⋮ handle: block menu, drag to move |
 | `showsSelectionToolbar` | `true` | floating bar over selections |
 | `slashCommands` | `true` | "/" command menu |

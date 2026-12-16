@@ -89,6 +89,15 @@ final class EditorTableView: UIView {
         return cell
     }
 
+    /// The document's formatting limits changed: cells follow them.
+    func updateCellFormats(from configuration: RichEditorConfiguration) {
+        for cell in cells.joined() {
+            cell.configuration.allowedInlineFormats = configuration.allowedInlineFormats
+            cell.configuration.allowsColors = configuration.allowsColors
+            cell.configuration.imagesByLinkOnly = configuration.imagesByLinkOnly
+        }
+    }
+
     /// Row and column of a cell's editor.
     func position(of controller: RichEditorController) -> (row: Int, column: Int)? {
         for (r, row) in cells.enumerated() {
