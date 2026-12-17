@@ -140,7 +140,8 @@ extension RichContentTextView {
         let followEnd = keepsEndVisible && (scroll.map(Self.isNearEnd) ?? false)
         let offset = scroll === self ? contentOffset : nil
 
-        findSearcher.clearAllDecoratedFoundText()
+        // Same words (a re-render): Find highlights still fit.
+        if textStorage.string != text.string { findSearcher.clearAllDecoratedFoundText() }
         textStorage.setAttributedString(text)
         contentDidChange()
 
