@@ -145,6 +145,51 @@ RichContentView(content)
     .richContentStyle(.email)      // outer: base style
 ```
 
+## Markdown documents (1.2)
+
+For notes and READMEs, the viewer can work like a document preview. Everything
+here is off unless you turn it on, so 1.1 hosts see no change.
+
+```swift
+@StateObject private var viewer = RichContentViewerController()
+
+ScrollView {
+    RichContentView(.markdown(note.text))
+        .richContentStyle(.markdownDocument)     // checkboxes + table grids
+        .richContentController(viewer)           // scroll to a line, Find
+        .richContentFindEnabled()                // ⌘F and viewer.presentFindNavigator()
+        .richContentKeepsEndVisible()            // live preview next to an editor
+        .onToggleTask { index, isChecked in
+            note.text = note.text.settingTask(index, checked: isChecked) // your code
+        }
+}
+
+viewer.scrollToSourceLine(heading.line)          // outline jump
+let line = viewer.topVisibleSourceLine           // keep an editor in step
+```
+
+| Option | What it does |
+|---|---|
+| `style.showsTaskCheckboxes` | `- [ ]` / `- [x]` items show a round checkbox (checked: filled with `checkboxColor`, text muted and struck through). |
+| `.onToggleTask { index, isChecked in }` / `RichContentTextView.onToggleTask` | Makes checkboxes tappable (44 × 44 pt target, VoiceOver: "Buy milk, Checkbox, checked"). `index` is 0-based among the document's `- [ ]` lines in source order. The viewer only flips the box on screen; update the Markdown and set the content again. |
+| `style.showsTableGrids` | Tables draw as a grid: rounded border, cell borders, bold header row, `:---` / `:---:` / `---:` alignment. Wide tables scroll sideways inside the grid. Colors: `tableBorderColor`, `tableHeaderBackgroundColor`. |
+| `.richContentFindEnabled()` / `isFindEnabled` | System Find panel (`UIFindInteraction`) over the text and table cells: highlights matches, steps between them. Open it from code with `presentFindNavigator()`. |
+| `scrollToSourceLine(_:animated:)` | Scrolls so the block that starts at a 1-based Markdown line is at the top; a line inside a block goes to that block. |
+| `topVisibleSourceLine` | Source line of the first block visible at the top. |
+| `.richContentKeepsEndVisible()` / `keepsEndVisible` | New content scrolls to the end when the reader was within 72 pt of it. Otherwise the position is kept. |
+
+`RichContentStyle.markdownDocument` turns on checkboxes and grids with
+document spacing; or set `showsTaskCheckboxes` / `showsTableGrids` on your own style.
+
+**Which items count.** Indexes match apps that rewrite the Markdown line by
+line: `- [ ]` lines (any indent, `[]` and `[ x ]` too) outside code fences,
+quotes and tables. Numbered (`1. [ ]`), `*` / `+` and quoted tasks still show
+a checkbox but can't be tapped, since such an app would not find them.
+
+**UIKit:** the same API is on `RichContentTextView`. With `isScrollEnabled`
+on it scrolls itself; otherwise `scrollToSourceLine` and
+`topVisibleSourceLine` use the scroll view it sits in.
+
 ## Performance
 
 - Plain / Markdown / attributed render synchronously (cheap) and are cached.
@@ -395,3 +440,4 @@ all projects).
   toggle headings, image captions / resizing, and code syntax highlighting.
 - `cid:` inline attachment images: map them to `data:` URLs before passing the HTML.
 - Text selection across a native block and a web block.
+- Viewer: text inside table grids can't be selected (Find still finds it); Find has no Replace.

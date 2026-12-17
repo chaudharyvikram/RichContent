@@ -22,6 +22,10 @@ public struct RichContentView: View {
     @Environment(\.richContentStyle) private var style
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.richContentTaskToggle) private var onToggleTask
+    @Environment(\.richContentFindEnabled) private var findEnabled
+    @Environment(\.richContentKeepsEndVisible) private var keepsEndVisible
+    @Environment(\.richContentController) private var controller
     @State private var asyncBlocks: [RenderedBlock]?
     @State private var asyncKey: RenderKey?
 
@@ -40,10 +44,13 @@ public struct RichContentView: View {
         Group {
             if let blocks {
                 VStack(alignment: .leading, spacing: style.paragraphSpacing) {
-                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { order, block in
                         switch block {
                         case .text(let text):
-                            RichTextRepresentable(text: text, style: style, openURL: { openURL($0) })
+                            RichTextRepresentable(text: text, style: style, openURL: { openURL($0) },
+                                                  viewer: ViewerOptions(onToggleTask: onToggleTask, findEnabled: findEnabled,
+                                                                        keepsEndVisible: keepsEndVisible,
+                                                                        controller: controller, order: order))
                                 .padding(.horizontal, style.horizontalPadding)
                         case .web(let html):
                             RichWebBlock(html: html, style: style, openURL: { openURL($0) })
@@ -112,10 +119,20 @@ public extension View {
 
 // MARK: - Native text block
 
+/// 1.2 viewer options handed from the environment to each text block.
+struct ViewerOptions {
+    var onToggleTask: ((Int, Bool) -> Void)?
+    var findEnabled = false
+    var keepsEndVisible = false
+    var controller: RichContentViewerController?
+    var order = 0
+}
+
 struct RichTextRepresentable: UIViewRepresentable {
     let text: NSAttributedString
     let style: RichContentStyle
     let openURL: (URL) -> Void
+    var viewer = ViewerOptions()
 
     func makeUIView(context: Context) -> RichContentTextView {
         RichContentTextView(style: style)
@@ -123,12 +140,15 @@ struct RichTextRepresentable: UIViewRepresentable {
 
     func updateUIView(_ view: RichContentTextView, context: Context) {
         view.onOpenURL = openURL
+        view.onToggleTask = viewer.onToggleTask
+        view.isFindEnabled = viewer.findEnabled
+        view.keepsEndVisible = viewer.keepsEndVisible
+        viewer.controller?.register(view, order: viewer.order)
         if view.richStyle != style { view.richStyle = style }
         // `attributedText` is `NSAttributedString!` and can be nil on a fresh
         // view (iOS 18+); `textStorage` is always there.
         if !view.textStorage.isEqual(to: text) {
-            view.textStorage.setAttributedString(text)
-            view.invalidateIntrinsicContentSize()
+            view.replaceText(text)
         }
     }
 

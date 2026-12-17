@@ -67,6 +67,20 @@ public struct RichContentStyle: Hashable {
     /// Keep single newlines in Markdown as line breaks (email-style text).
     public var preservesMarkdownLineBreaks: Bool = true
 
+    // Markdown documents (off by default; `.markdownDocument` turns them on)
+    /// Markdown: show `- [ ]` / `- [x]` list items with a round checkbox
+    /// instead of the brackets. Set `RichContentTextView.onToggleTask` (or
+    /// `.onToggleTask` in SwiftUI) to make them tappable.
+    public var showsTaskCheckboxes: Bool = false
+    /// Markdown: draw tables as a grid with cell borders, a bold header row
+    /// and column alignment. Wide tables scroll sideways. Off keeps tab-separated rows.
+    public var showsTableGrids: Bool = false
+    /// Fill of a checked checkbox.
+    public var checkboxColor: UIColor = .tintColor
+    /// Table borders, and the line through checked task items.
+    public var tableBorderColor: UIColor = .separator
+    public var tableHeaderBackgroundColor: UIColor = .secondarySystemBackground
+
     public init() {}
 
     public static var standard: RichContentStyle { RichContentStyle() }
@@ -107,6 +121,19 @@ public struct RichContentStyle: Hashable {
         copy.horizontalPadding = horizontal
         copy.verticalPadding = vertical
         return copy
+    }
+
+    /// Reading style for Markdown documents (notes, READMEs): checkboxes,
+    /// table grids, no Markdown line breaks kept, 16 pt side padding.
+    public static var markdownDocument: RichContentStyle {
+        var style = RichContentStyle()
+        style.showsTaskCheckboxes = true
+        style.showsTableGrids = true
+        style.preservesMarkdownLineBreaks = false
+        style.paragraphSpacing = 10
+        style.horizontalPadding = 16
+        style.verticalPadding = 12
+        return style
     }
 
     /// Compact reading style used on the email detail screen.
