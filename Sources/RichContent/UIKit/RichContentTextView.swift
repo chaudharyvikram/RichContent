@@ -6,10 +6,63 @@ class QuoteBarLayoutManager: NSLayoutManager {
     var barColor: UIColor = .separator
     var barWidth: CGFloat = 2
     var levelIndent: CGFloat = 12
+    var checkboxColor: UIColor = .tintColor
+    var checkboxBorderColor: UIColor = .secondaryLabel
+    var checkmarkColor: UIColor = .systemBackground
+
+    override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage, let container = textContainers.first else { return }
+        let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(.richTaskItem, in: characters) { value, range, _ in
+            guard let item = value as? RichTaskItem else { return }
+            let glyphs = self.glyphRange(forCharacterRange: NSRange(location: range.location, length: 1), actualCharacterRange: nil)
+            var rect = self.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: origin.x, dy: origin.y)
+            let side = min(rect.width, rect.height)
+            rect = CGRect(x: rect.minX, y: rect.midY - side / 2, width: side, height: side)
+            self.drawCheckbox(in: rect, checked: item.isChecked)
+        }
+    }
+
+    private func drawCheckbox(in rect: CGRect, checked: Bool) {
+        let line = max(1.5, rect.width / 12)
+        let circle = UIBezierPath(ovalIn: rect.insetBy(dx: line / 2, dy: line / 2))
+        guard checked else {
+            circle.lineWidth = line
+            checkboxBorderColor.setStroke()
+            circle.stroke()
+            return
+        }
+        checkboxColor.setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        let check = UIBezierPath()
+        check.move(to: CGPoint(x: rect.minX + rect.width * 0.29, y: rect.minY + rect.height * 0.52))
+        check.addLine(to: CGPoint(x: rect.minX + rect.width * 0.44, y: rect.minY + rect.height * 0.67))
+        check.addLine(to: CGPoint(x: rect.minX + rect.width * 0.72, y: rect.minY + rect.height * 0.36))
+        check.lineWidth = max(1.5, rect.width / 9)
+        check.lineCapStyle = .round
+        check.lineJoinStyle = .round
+        checkmarkColor.setStroke()
+        check.stroke()
+    }
+
+    /// Find matches to paint (UIKit has no temporary attributes).
+    var findHighlights: [NSRange: UIColor] = [:]
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
         guard let storage = textStorage, let container = textContainers.first else { return }
+
+        for (range, color) in findHighlights where NSMaxRange(range) <= storage.length {
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard NSIntersectionRange(glyphs, glyphsToShow).length > 0 else { continue }
+            color.setFill()
+            enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                    in: container) { rect, _ in
+                UIBezierPath(roundedRect: rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1, dy: 0),
+                             cornerRadius: 3).fill()
+            }
+        }
 
         let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
         barColor.setFill()
@@ -66,6 +119,38 @@ public final class RichContentTextView: UITextView {
     /// Called when a link is tapped. `nil` opens it with the system.
     public var onOpenURL: ((URL) -> Void)?
 
+    /// Called when the reader taps a task checkbox (needs
+    /// `richStyle.showsTaskCheckboxes`), with the item's 0-based index among
+    /// the document's `- [ ]` / `- [x]` lines and the new checked value.
+    /// Update the Markdown and set the content again: the viewer only
+    /// flips the box on screen. `nil` (default): checkboxes can't be tapped.
+    public var onToggleTask: ((_ index: Int, _ isChecked: Bool) -> Void)? {
+        didSet { invalidateViewerAccessibility() }
+    }
+
+    /// Turns on the system Find panel (⌘F, `presentFindNavigator()`). It
+    /// searches the text and the cells of table grids.
+    public var isFindEnabled: Bool = false {
+        didSet { if isFindEnabled != oldValue { updateFindInteraction() } }
+    }
+
+    /// When new content is set while the end is in view (within 72 pt of the
+    /// bottom), scroll to the new end, e.g. a live preview next to an editor.
+    /// Off, or when the reader is further up, the scroll position is kept.
+    public var keepsEndVisible: Bool = false
+
+    // Viewer state (see RichContentTextView+Viewer.swift)
+    var viewerFindInteraction: UIFindInteraction?
+    lazy var findSearcher = RichFindSearcher(owner: self)
+    /// Text views searched together (SwiftUI blocks of one document).
+    var findViews: () -> [RichContentTextView] = { [] }
+    var tableViews: [ObjectIdentifier: RichTableView] = [:]
+    var cachedViewerIndex: ViewerIndex?
+    var cachedAccessibilityElements: [Any]?
+    lazy var taskTapRecognizer: UITapGestureRecognizer = {
+        UITapGestureRecognizer(target: self, action: #selector(handleTaskTap(_:)))
+    }()
+
     public init(style: RichContentStyle = .standard) {
         let (storage, layoutManager, container) = TextKitStack.make(QuoteBarLayoutManager())
         self.richTextStorage = storage
@@ -82,6 +167,8 @@ public final class RichContentTextView: UITextView {
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentHuggingPriority(.defaultHigh, for: .vertical)
         delegate = self
+        addGestureRecognizer(taskTapRecognizer)
+        findViews = { [weak self] in self.map { [$0] } ?? [] }
         applyStyle()
     }
 
@@ -90,14 +177,78 @@ public final class RichContentTextView: UITextView {
 
     /// Shows any `RichContent` that renders natively (HTML is imported natively).
     public func setContent(_ content: RichContent) {
-        textStorage.setAttributedString(RichContentRenderer.attributedString(for: content, style: richStyle))
-        invalidateIntrinsicContentSize()
+        replaceText(RichContentRenderer.attributedString(for: content, style: richStyle))
+    }
+
+    // MARK: Viewer overrides (see RichContentTextView+Viewer.swift)
+
+    /// Hosts may still set text directly (1.1 style).
+    public override var attributedText: NSAttributedString! {
+        didSet { contentDidChange() }
+    }
+
+    public override var text: String! {
+        didSet { contentDidChange() }
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        layoutTableViews()
+    }
+
+    public override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard recognizer === taskTapRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
+        guard let hit = taskItem(at: recognizer.location(in: self)) else { return false }
+        return canToggle(hit.item)
+    }
+
+    public override var isAccessibilityElement: Bool {
+        get { usesViewerAccessibility ? false : super.isAccessibilityElement }
+        set { super.isAccessibilityElement = newValue }
+    }
+
+    public override var accessibilityElements: [Any]? {
+        get { usesViewerAccessibility ? viewerAccessibilityElements() : super.accessibilityElements }
+        set { super.accessibilityElements = newValue }
+    }
+
+    public override func find(_ sender: Any?) {
+        if viewerFindInteraction != nil { presentFindNavigator() } else { super.find(sender) }
+    }
+
+    public override func findNext(_ sender: Any?) {
+        if let interaction = viewerFindInteraction { interaction.findNext() } else { super.findNext(sender) }
+    }
+
+    public override func findPrevious(_ sender: Any?) {
+        if let interaction = viewerFindInteraction { interaction.findPrevious() } else { super.findPrevious(sender) }
+    }
+
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if viewerFindInteraction != nil,
+           action == #selector(find(_:)) || action == #selector(findNext(_:)) || action == #selector(findPrevious(_:)) {
+            return true
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    func setFindHighlight(_ color: UIColor?, range: NSRange) {
+        quoteLayoutManager.findHighlights[range] = color
+        quoteLayoutManager.invalidateDisplay(forCharacterRange: range)
+    }
+
+    func clearFindHighlights() {
+        guard !quoteLayoutManager.findHighlights.isEmpty else { return }
+        quoteLayoutManager.findHighlights.removeAll()
+        quoteLayoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: textStorage.length))
     }
 
     private func applyStyle() {
         quoteLayoutManager.barColor = richStyle.quoteBarColor
         quoteLayoutManager.barWidth = richStyle.quoteBarWidth
         quoteLayoutManager.levelIndent = richStyle.quoteIndent
+        quoteLayoutManager.checkboxColor = richStyle.checkboxColor
+        quoteLayoutManager.checkboxBorderColor = richStyle.secondaryTextColor
         linkTextAttributes = [.foregroundColor: richStyle.linkColor]
         setNeedsDisplay()
     }

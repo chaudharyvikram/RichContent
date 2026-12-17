@@ -13,6 +13,8 @@ struct RichContentDemoApp: App {
                     .tabItem { Label("Compose", systemImage: "square.and.pencil") }
                 ViewerView()
                     .tabItem { Label("Viewer", systemImage: "doc.richtext") }
+                DocumentPreviewView()
+                    .tabItem { Label("Document", systemImage: "checklist") }
             }
             .environmentObject(store)
         }

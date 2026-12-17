@@ -65,13 +65,15 @@ public enum RichContentRenderer {
             pendingText = nil
         }
 
-        for part in content.flattened {
+        let parts = content.flattened
+        let sources = sourceInfos(content, parts)
+        for (index, part) in parts.enumerated() {
             if case .html(let html) = part, usesWebView(html, style: style) {
                 flushText()
                 blocks.append(.web(html: html))
                 continue
             }
-            let attributed = nativeAttributedString(for: part, style: style)
+            let attributed = nativeAttributedString(for: part, style: style, source: sources[index])
             guard attributed.length > 0 else { continue }
             if pendingText == nil { pendingText = NSMutableAttributedString() }
             TextKitHelpers.appendParagraph(attributed, to: pendingText!)
@@ -86,8 +88,10 @@ public enum RichContentRenderer {
     /// Handy for UIKit labels, previews, search snippets or copy/share.
     public static func attributedString(for content: RichContent, style: RichContentStyle = .standard) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        for part in content.flattened {
-            TextKitHelpers.appendParagraph(nativeAttributedString(for: part, style: style), to: result)
+        let parts = content.flattened
+        let sources = sourceInfos(content, parts)
+        for (index, part) in parts.enumerated() {
+            TextKitHelpers.appendParagraph(nativeAttributedString(for: part, style: style, source: sources[index]), to: result)
         }
         if style.detectsLinks { TextKitHelpers.linkify(result) }
         return result
@@ -103,12 +107,19 @@ public enum RichContentRenderer {
         }
     }
 
-    private static func nativeAttributedString(for part: RichContent, style: RichContentStyle) -> NSAttributedString {
+    /// Source lines and task indexes for the Markdown parts of a Markdown document.
+    private static func sourceInfos(_ content: RichContent, _ parts: [RichContent]) -> [Int: MarkdownSourceInfo] {
+        guard let document = MarkdownSourceInfo.document(of: content) else { return [:] }
+        return MarkdownSourceInfo.infos(document: document, parts: parts)
+    }
+
+    private static func nativeAttributedString(for part: RichContent, style: RichContentStyle,
+                                               source: MarkdownSourceInfo? = nil) -> NSAttributedString {
         switch part {
         case .plain(let string):
             return PlainTextRenderer.render(string, style: style)
         case .markdown(let string):
-            return MarkdownRenderer.render(markdown: string, style: style)
+            return MarkdownRenderer.render(markdown: string, style: style, source: source)
         case .html(let string):
             return HTMLRenderer.render(string, style: style)
         case .attributed(let attributed):
