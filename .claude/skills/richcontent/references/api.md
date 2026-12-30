@@ -62,6 +62,8 @@ RichContentRenderer.immediateBlocks(for:style:) -> [RenderedBlock]?     // nil w
 Presets: `.standard`, `.email` (16 pt body, padding 16×8, compact spacing).
 Helpers: `style.padding(horizontal:vertical:)`, `style.font(_:relativeTo:)` (returns a copy),
 `style.setFont(_:relativeTo:scalesWithDynamicType:)`, `style.setCodeFont(_:relativeTo:scalesWithDynamicType:)`.
+`style.setHeadingFont(_:level:relativeTo:scalesWithDynamicType:)` (1.3; stored in `headingFonts: [Int: UIFont]`): heading font and size per level 1–6, in the editor and viewer Markdown (not HTML). Unset levels keep the default look.
+`style.usesRoundEditorCheckboxes` (1.3, default `false`): editor to-dos use the viewer's round checkbox, filled with `checkboxColor`.
 Assigning `style.font` directly gives a fixed size; use `setFont` so custom fonts follow Dynamic Type.
 
 Notes:

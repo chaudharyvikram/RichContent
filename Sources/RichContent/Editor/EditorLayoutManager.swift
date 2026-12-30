@@ -64,7 +64,7 @@ final class EditorLayoutManager: NSLayoutManager {
         let extra = extraLineFragmentRect
         guard !extra.isEmpty || storage.length == 0 else { return nil }
         let info = trailingLineInfo?() ?? BlockInfo()
-        let font = EditorStyling.baseFont(for: info.type, style: style)
+        let font = EditorStyling.baseFont(for: info, style: style)
         let p = EditorStyling.paragraphStyle(for: info, style: style)
         let rect = storage.length == 0
             ? CGRect(x: 0, y: 0, width: textContainers.first?.size.width ?? 0, height: font.lineHeight + p.paragraphSpacingBefore)
@@ -99,6 +99,23 @@ final class EditorLayoutManager: NSLayoutManager {
             return CGRect(x: x - 4, y: center - 16, width: metrics.calloutEmojiWidth + 4, height: 32)
         }
         return CGRect(x: base - 4, y: center - 16, width: metrics.markerWidth + 4, height: 32)
+    }
+
+    /// Where the round checkbox of the to-do at `location` is drawn.
+    func roundCheckboxRect(ofParagraphAt location: Int) -> CGRect? {
+        guard style.usesRoundEditorCheckboxes, let storage = textStorage else { return nil }
+        let isTrailing = location >= storage.length
+        let info = isTrailing ? (trailingLineInfo?() ?? BlockInfo()) : EditorStyling.info(in: storage, at: location)
+        guard info.type == .todo, let g = isTrailing ? trailingGeometry() : geometry(ofParagraphAt: location) else { return nil }
+        return roundCheckboxRect(info, g)
+    }
+
+    private func roundCheckboxRect(_ info: BlockInfo, _ g: ParagraphGeometry) -> CGRect {
+        let m = metrics
+        let side = RoundCheckbox.side(for: style.font)
+        // Centered like the square one, but never left of the block.
+        let x = m.base(info.level) + max(0, (m.todoMarkerWidth - side) / 2 - 3)
+        return CGRect(x: x, y: g.baseline - (style.font.capHeight + side) / 2, width: side, height: side)
     }
 
     // MARK: Drawing
@@ -187,6 +204,9 @@ final class EditorLayoutManager: NSLayoutManager {
             let size = (marker as NSString).size(withAttributes: attrs)
             let right = base + m.markerWidth - 5
             (marker as NSString).draw(at: CGPoint(x: right - size.width, y: baseline - markerFont.ascender), withAttributes: attrs)
+        case .todo where style.usesRoundEditorCheckboxes:
+            RoundCheckbox.draw(in: roundCheckboxRect(info, g).offsetBy(dx: origin.x, dy: origin.y), checked: info.checked,
+                               fill: style.checkboxColor, border: style.secondaryTextColor, checkmark: .systemBackground)
         case .todo:
             let side = min(max(markerFont.pointSize, 14), 18)
             let rect = CGRect(x: base + (m.markerWidth - side) / 2 - 3, y: center - side / 2, width: side, height: side)
@@ -234,9 +254,16 @@ final class EditorLayoutManager: NSLayoutManager {
     private func drawHint(_ info: BlockInfo, _ g: ParagraphGeometry, _ origin: CGPoint) {
         let text = info.type == .paragraph ? commandHint : info.type.hint
         guard !text.isEmpty else { return }
-        let font = EditorStyling.baseFont(for: info.type, style: style)
+        var font = EditorStyling.baseFont(for: info, style: style)
+        let indent = metrics.textIndent(info)
+        // The hint is one line: a large heading font must not push it off the edge.
+        if EditorStyling.customHeadingFont(for: info, style: style) != nil, let width = textContainers.first?.size.width {
+            let needed = (text as NSString).size(withAttributes: [.font: font]).width
+            let available = width - indent
+            if needed > available, available > 0 { font = font.withSize(font.pointSize * available / needed) }
+        }
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.placeholderText]
-        let x = origin.x + metrics.textIndent(info)
+        let x = origin.x + indent
         (text as NSString).draw(at: CGPoint(x: x, y: origin.y + g.baseline - font.ascender), withAttributes: attrs)
     }
 

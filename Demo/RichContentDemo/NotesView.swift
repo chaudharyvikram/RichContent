@@ -59,6 +59,8 @@ struct NoteEditorView: View {
     @State private var showsSettings = false
     @State private var saveTask: Task<Void, Never>?
     @AppStorage("editorPadding") private var editorPadding = 32.0
+    @AppStorage("serifHeadings") private var serifHeadings = false
+    @AppStorage("roundCheckboxes") private var roundCheckboxes = false
     private let noteID: UUID
     private let isNew: Bool
 
@@ -71,7 +73,11 @@ struct NoteEditorView: View {
 
     var body: some View {
         RichContentEditor(controller: editor, placeholder: "Untitled")
-            .richContentStyle { $0.editorHorizontalPadding = editorPadding }   // live, from Settings
+            .richContentStyle {   // live, from Settings
+                $0.editorHorizontalPadding = editorPadding
+                $0.usesRoundEditorCheckboxes = roundCheckboxes
+                if serifHeadings { $0.setSerifHeadings() }
+            }
             .richContentStyle(DemoStyle.notes)
             .richEditorToolbar(editor)
             .navigationBarTitleDisplayMode(.inline)
@@ -120,6 +126,15 @@ enum DemoStyle {
         style.verticalPadding = 12
         style.paragraphSpacing = 8
         return style
+    }
+}
+
+extension RichContentStyle {
+    /// Heading fonts of the host's own, one per level.
+    mutating func setSerifHeadings() {
+        setHeadingFont(UIFont(name: "Georgia-Bold", size: 30)!, level: 1)
+        setHeadingFont(UIFont(name: "Georgia", size: 24)!, level: 2)
+        setHeadingFont(UIFont(name: "Georgia-Italic", size: 20)!, level: 3)
     }
 }
 
@@ -184,6 +199,8 @@ struct EditorSettingsView: View {
     @ObservedObject var editor: RichEditorController
     @Environment(\.dismiss) private var dismiss
     @AppStorage("editorPadding") private var editorPadding = 32.0
+    @AppStorage("serifHeadings") private var serifHeadings = false
+    @AppStorage("roundCheckboxes") private var roundCheckboxes = false
 
     private func binding(_ keyPath: WritableKeyPath<RichEditorConfiguration, Bool>) -> Binding<Bool> {
         Binding(get: { editor.configuration[keyPath: keyPath] },
@@ -208,6 +225,10 @@ struct EditorSettingsView: View {
                     Text("Layout")
                 } footer: {
                     Text("RichContentStyle.editorHorizontalPadding: the same margin on both sides.")
+                }
+                Section("Style") {
+                    Toggle("Serif heading fonts", isOn: $serifHeadings)
+                    Toggle("Round checkboxes", isOn: $roundCheckboxes)
                 }
                 Section("Editing") {
                     Toggle("Slash menu", isOn: binding(\.slashCommands))

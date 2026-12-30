@@ -20,30 +20,9 @@ class QuoteBarLayoutManager: NSLayoutManager {
             var rect = self.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: origin.x, dy: origin.y)
             let side = min(rect.width, rect.height)
             rect = CGRect(x: rect.minX, y: rect.midY - side / 2, width: side, height: side)
-            self.drawCheckbox(in: rect, checked: item.isChecked)
+            RoundCheckbox.draw(in: rect, checked: item.isChecked, fill: self.checkboxColor,
+                               border: self.checkboxBorderColor, checkmark: self.checkmarkColor)
         }
-    }
-
-    private func drawCheckbox(in rect: CGRect, checked: Bool) {
-        let line = max(1.5, rect.width / 12)
-        let circle = UIBezierPath(ovalIn: rect.insetBy(dx: line / 2, dy: line / 2))
-        guard checked else {
-            circle.lineWidth = line
-            checkboxBorderColor.setStroke()
-            circle.stroke()
-            return
-        }
-        checkboxColor.setFill()
-        UIBezierPath(ovalIn: rect).fill()
-        let check = UIBezierPath()
-        check.move(to: CGPoint(x: rect.minX + rect.width * 0.29, y: rect.minY + rect.height * 0.52))
-        check.addLine(to: CGPoint(x: rect.minX + rect.width * 0.44, y: rect.minY + rect.height * 0.67))
-        check.addLine(to: CGPoint(x: rect.minX + rect.width * 0.72, y: rect.minY + rect.height * 0.36))
-        check.lineWidth = max(1.5, rect.width / 9)
-        check.lineCapStyle = .round
-        check.lineJoinStyle = .round
-        checkmarkColor.setStroke()
-        check.stroke()
     }
 
     /// Find matches to paint (UIKit has no temporary attributes).

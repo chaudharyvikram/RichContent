@@ -95,7 +95,8 @@ enum MarkdownRenderer {
             font = style.codeFont.withSize(font.pointSize * 0.92)
             attrs[.backgroundColor] = style.codeBackgroundColor
         }
-        attrs[.font] = font.adding(traits)
+        let hasCustomHeadingFont = block.headerLevel.map { style.headingFonts[$0] != nil } ?? false
+        attrs[.font] = hasCustomHeadingFont ? font.addingIfAvailable(traits) : font.adding(traits)
         if inline.contains(.strikethrough) {
             attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
         }
@@ -250,7 +251,7 @@ enum MarkdownRenderer {
 
     /// Checkbox attachment and tab. Drawn by `QuoteBarLayoutManager`.
     private static func checkbox(index: Int?, checked: Bool, style: RichContentStyle) -> (marker: NSAttributedString, width: CGFloat) {
-        let side = ceil(style.font.pointSize * 1.2)
+        let side = RoundCheckbox.side(for: style.font)
         let attachment = NSTextAttachment()
         attachment.image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in }
         attachment.bounds = CGRect(x: 0, y: (style.font.capHeight - side) / 2, width: side, height: side)
@@ -316,6 +317,7 @@ enum MarkdownRenderer {
     }
 
     private static func headerFont(level: Int, style: RichContentStyle) -> UIFont {
+        if let custom = style.headingFonts[level] { return custom }
         let scale: [CGFloat] = [1.45, 1.3, 1.18, 1.08, 1.0, 0.95]
         let factor = scale[max(0, min(scale.count - 1, level - 1))]
         return style.font.withSize(style.font.pointSize * factor).adding(.traitBold)

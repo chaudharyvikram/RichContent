@@ -237,6 +237,7 @@ extension RichEditorController {
             EditorStyling.apply(info, toParagraph: NSRange(location: 0, length: m.length), in: m, style: self.style)
         }
         textView?.selectedRange = selection
+        UIAccessibility.post(notification: .announcement, argument: info.checked ? "Checked" : "Not checked")
     }
 
     /// Opens / closes the toggle under the caret.

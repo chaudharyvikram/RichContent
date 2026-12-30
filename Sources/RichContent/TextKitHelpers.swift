@@ -12,6 +12,42 @@ extension UIFont {
         else { return self }
         return UIFont(descriptor: descriptor, size: pointSize)
     }
+
+    /// `adding` for a font the host chose: keeps the exact face when it has
+    /// the traits already, or when its family has no such variant.
+    func addingIfAvailable(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
+        guard !traits.isSubset(of: fontDescriptor.symbolicTraits) else { return self }
+        let variant = adding(traits)
+        return variant.familyName == familyName ? variant : self
+    }
+}
+
+/// The round checkbox of the viewer's checklists, also used by the editor.
+enum RoundCheckbox {
+    /// Side for text in `font`.
+    static func side(for font: UIFont) -> CGFloat { ceil(font.pointSize * 1.2) }
+
+    static func draw(in rect: CGRect, checked: Bool, fill: UIColor, border: UIColor, checkmark: UIColor) {
+        let line = max(1.5, rect.width / 12)
+        let circle = UIBezierPath(ovalIn: rect.insetBy(dx: line / 2, dy: line / 2))
+        guard checked else {
+            circle.lineWidth = line
+            border.setStroke()
+            circle.stroke()
+            return
+        }
+        fill.setFill()
+        UIBezierPath(ovalIn: rect).fill()
+        let check = UIBezierPath()
+        check.move(to: CGPoint(x: rect.minX + rect.width * 0.29, y: rect.minY + rect.height * 0.52))
+        check.addLine(to: CGPoint(x: rect.minX + rect.width * 0.44, y: rect.minY + rect.height * 0.67))
+        check.addLine(to: CGPoint(x: rect.minX + rect.width * 0.72, y: rect.minY + rect.height * 0.36))
+        check.lineWidth = max(1.5, rect.width / 9)
+        check.lineCapStyle = .round
+        check.lineJoinStyle = .round
+        checkmark.setStroke()
+        check.stroke()
+    }
 }
 
 extension UIColor {
