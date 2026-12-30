@@ -4,6 +4,8 @@ import WebKit
 /// Sandboxed, non-scrolling web view for HTML that needs a browser engine.
 /// - Page JavaScript is disabled; remote content loads unless
 ///   `style.allowsRemoteContent` is off (then blocked by a Content-Security-Policy).
+/// - An image that does not load shows its alt text.
+/// - Leaves drops to the host: a file dropped on it reaches the views behind it.
 /// - Reports its content height so it can sit inside a SwiftUI / UIKit scroll view.
 public final class RichWebContentView: UIView, WKNavigationDelegate {
 
@@ -41,6 +43,7 @@ public final class RichWebContentView: UIView, WKNavigationDelegate {
         sizeObservation = webView.scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.measure() }
         }
+        Self.removeDropHandling(from: webView)
     }
 
     @available(*, unavailable)
@@ -61,6 +64,35 @@ public final class RichWebContentView: UIView, WKNavigationDelegate {
         }
     }
 
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        Self.removeDropHandling(from: webView)
+    }
+
+    /// The content is read-only, yet WebKit's own drop handling claims drags from other apps before the
+    /// host's drop target sees them. Its paste configuration goes too: with it, UIKit would hand the drop
+    /// to a paste that WebKit's view does not implement, and stop the app. Dragging out still works.
+    private static func removeDropHandling(from view: UIView) {
+        if view.pasteConfiguration != nil { view.pasteConfiguration = nil }
+        for interaction in view.interactions where interaction is UIDropInteraction {
+            view.removeInteraction(interaction)
+        }
+        for subview in view.subviews { removeDropHandling(from: subview) }
+    }
+
+    /// Replaces images that did not load, or were blocked, with their alt text. WebKit draws only an
+    /// empty box for them. Images without alt text are left as they are.
+    private static let showAltTextScript = """
+    Array.prototype.forEach.call(document.querySelectorAll('#rc-root img[alt]'), function (img) {
+      var alt = img.alt.trim();
+      if (!alt || !img.complete || img.naturalWidth > 0 || img.naturalHeight > 0) { return; }
+      var text = document.createElement('span');
+      text.className = 'rc-alt';
+      text.textContent = alt;
+      img.replaceWith(text);
+    });
+    """
+
     /// Scales fixed-width email layouts (600px newsletters) down to the view's
     /// width, like Mail does, and reports the resulting height.
     /// App-injected script runs even with page JavaScript disabled.
@@ -71,6 +103,7 @@ public final class RichWebContentView: UIView, WKNavigationDelegate {
         (function () {
           var r = document.getElementById('rc-root');
           if (!r) { return 0; }
+          \(Self.showAltTextScript)
           r.style.transform = 'none';
           r.style.width = '';
           var natural = Math.max(r.scrollWidth, r.offsetWidth);
@@ -92,6 +125,7 @@ public final class RichWebContentView: UIView, WKNavigationDelegate {
     // MARK: WKNavigationDelegate
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Self.removeDropHandling(from: webView)
         measure()
     }
 
@@ -152,6 +186,7 @@ public final class RichWebContentView: UIView, WKNavigationDelegate {
         p { margin: 0 0 \(Int(style.paragraphSpacing))px 0; }
         a { color: var(--rc-link); }
         img, video, svg { max-width: 100% !important; height: auto !important; }
+        .rc-alt { color: var(--rc-secondary); }
         table { max-width: 100% !important; }
         pre, code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background: var(--rc-code-bg); border-radius: 4px; }
         pre { padding: 8px; white-space: pre-wrap; }
