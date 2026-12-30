@@ -447,8 +447,14 @@ enum EditorStyling {
         let boxPadding: CGFloat = 12
         let boxMargin: CGFloat = 4
         let calloutEmojiWidth: CGFloat = 30
+        /// Like `markerWidth`, wider when a round checkbox needs it.
+        let todoMarkerWidth: CGFloat
 
-        init(_ style: RichContentStyle) { indentStep = max(style.listIndent, 24) }
+        init(_ style: RichContentStyle) {
+            indentStep = max(style.listIndent, 24)
+            todoMarkerWidth = style.usesRoundEditorCheckboxes
+                ? max(markerWidth, RoundCheckbox.side(for: style.font) + 5) : markerWidth
+        }
 
         func base(_ level: Int) -> CGFloat { CGFloat(max(level, 1) - 1) * indentStep }
 
@@ -456,6 +462,7 @@ enum EditorStyling {
         func textIndent(_ info: BlockInfo) -> CGFloat {
             let base = base(info.level)
             switch info.type {
+            case .todo: return base + todoMarkerWidth
             case _ where info.type.hasMarker: return base + markerWidth
             case .quote: return base + quoteTextOffset
             case .callout: return base + boxPadding + calloutEmojiWidth
@@ -465,9 +472,16 @@ enum EditorStyling {
         }
     }
 
-    static func baseFont(for block: RichBlockType, style: RichContentStyle) -> UIFont {
+    /// The host's font for a heading, if it set one for the level.
+    static func customHeadingFont(for info: BlockInfo, style: RichContentStyle) -> UIFont? {
+        guard !style.headingFonts.isEmpty, let level = info.type.headingLevel else { return nil }
+        return style.headingFonts[info.headingLevel ?? level]
+    }
+
+    static func baseFont(for info: BlockInfo, style: RichContentStyle) -> UIFont {
+        if let custom = customHeadingFont(for: info, style: style) { return custom }
         let base = style.font
-        switch block {
+        switch info.type {
         case .heading1: return base.withSize(base.pointSize * 1.75).adding(.traitBold)
         case .heading2: return base.withSize(base.pointSize * 1.45).adding(.traitBold)
         case .heading3: return base.withSize(base.pointSize * 1.2).adding(.traitBold)
@@ -518,7 +532,7 @@ enum EditorStyling {
     static func attributes(block info: BlockInfo, inline: InlineInfo,
                            style: RichContentStyle) -> [NSAttributedString.Key: Any] {
         var a = info.attributes.merging(inline.attributes) { $1 }
-        let base = baseFont(for: info.type, style: style)
+        let base = baseFont(for: info, style: style)
 
         var font: UIFont
         if info.type == .codeBlock {
@@ -529,7 +543,7 @@ enum EditorStyling {
             var traits: UIFontDescriptor.SymbolicTraits = []
             if inline.bold { traits.insert(.traitBold) }
             if inline.italic { traits.insert(.traitItalic) }
-            font = base.adding(traits)
+            font = customHeadingFont(for: info, style: style) == nil ? base.adding(traits) : base.addingIfAvailable(traits)
         }
         a[.font] = font
         a[.paragraphStyle] = paragraphStyle(for: info, style: style)

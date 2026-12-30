@@ -195,7 +195,7 @@ public final class RichEditorController: NSObject, ObservableObject {
 
     /// Loads any content the viewer understands (HTML, Markdown, plain, attributed, mixed).
     public func load(_ content: RichContent) {
-        let blocks = EditorImporter.blocks(from: content)
+        let blocks = EditorImporter.blocks(from: content, style: style)
         var blank = ""
         if blocks.isEmpty, case .markdown(let text) = content { blank = text }
         setBlocks(blocks, blankMarkdown: blank)

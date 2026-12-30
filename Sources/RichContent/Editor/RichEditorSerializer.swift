@@ -236,7 +236,7 @@ public enum RichEditorSerializer {
         if case .html(let html) = original {
             originalHTML = bodyContent(of: html)
         } else {
-            originalHTML = html(blocks: EditorImporter.blocks(from: original))
+            originalHTML = html(blocks: EditorImporter.blocks(from: original, style: style))
         }
         return html(from: reply)
             + "<br><div>\(escapeHTML(attribution))</div>"

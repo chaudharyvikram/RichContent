@@ -11,7 +11,7 @@ struct DocumentPreviewView: View {
         NavigationStack {
             ScrollView {
                 RichContentView(.markdown(markdown))
-                    .richContentStyle(.markdownDocument)
+                    .richContentStyle(Self.style)
                     .richContentController(viewer)
                     .richContentFindEnabled()
                     .onToggleTask { index, isChecked in
@@ -33,6 +33,12 @@ struct DocumentPreviewView: View {
                 }
             }
         }
+    }
+
+    private static var style: RichContentStyle {
+        var style = RichContentStyle.markdownDocument
+        style.setSerifHeadings()
+        return style
     }
 
     private var headings: [(line: Int, title: String)] {

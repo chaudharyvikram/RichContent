@@ -301,7 +301,7 @@ public final class RichEditorTextView: UITextView {
         guard let rect = rect(ofParagraphAt: location) else { blockHandle.isHidden = true; return }
         let info = controller.info(ofParagraphAt: location)
         let metrics = EditorStyling.Metrics(controller.style)
-        let lineHeight = EditorStyling.baseFont(for: info.type, style: controller.style).lineHeight
+        let lineHeight = EditorStyling.baseFont(for: info, style: controller.style).lineHeight
         let spacingBefore = EditorStyling.paragraphStyle(for: info, style: controller.style).paragraphSpacingBefore
         let x = textContainerInset.left + metrics.base(info.level) - handleWidth
         let y = rect.minY + spacingBefore + (lineHeight - 28) / 2
@@ -334,7 +334,7 @@ public final class RichEditorTextView: UITextView {
     // MARK: Taps on markers
 
     /// Paragraph location of the checkbox / toggle arrow / callout icon at `point`.
-    private func markerHit(at point: CGPoint) -> (location: Int, info: BlockInfo)? {
+    func markerHit(at point: CGPoint) -> (location: Int, info: BlockInfo)? {
         guard let controller = editorController else { return nil }
         let p = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
         var location: Int
@@ -348,8 +348,39 @@ public final class RichEditorTextView: UITextView {
         }
         let paragraph = controller.paragraph(at: location)
         let start = paragraph.isTrailing ? textStorage.length : paragraph.range.location
-        guard let marker = editorLayoutManager.markerRect(ofParagraphAt: start), marker.contains(p) else { return nil }
-        return (start, controller.info(ofParagraphAt: start))
+        let info = controller.info(ofParagraphAt: start)
+        let isMarker = editorLayoutManager.markerRect(ofParagraphAt: start)?.contains(p) == true
+        if controller.style.usesRoundEditorCheckboxes, !isMarker || info.type == .todo {
+            return roundCheckboxHit(at: p, near: paragraph.range, controller).map { ($0, controller.info(ofParagraphAt: $0)) }
+        }
+        return isMarker ? (start, info) : nil
+    }
+
+    /// The round checkbox whose 44 × 44 pt target holds `p` (container
+    /// coordinates). Rows are lower than that, so targets overlap: the
+    /// nearest box among the paragraph at `p` and its neighbors wins.
+    private func roundCheckboxHit(at p: CGPoint, near range: NSRange, _ controller: RichEditorController) -> Int? {
+        var starts: Set<Int> = []
+        for location in [range.location - 1, range.location, NSMaxRange(range)] where (0...textStorage.length).contains(location) {
+            let paragraph = controller.paragraph(at: location)
+            starts.insert(paragraph.isTrailing ? textStorage.length : paragraph.range.location)
+        }
+        var best: (location: Int, distance: CGFloat)?
+        for start in starts {
+            guard let box = editorLayoutManager.roundCheckboxRect(ofParagraphAt: start),
+                  box.insetBy(dx: min(0, (box.width - 44) / 2), dy: min(0, (box.height - 44) / 2)).contains(p) else { continue }
+            let distance = hypot(p.x - box.midX, p.y - box.midY)
+            if best.map({ distance < $0.distance }) ?? true { best = (start, distance) }
+        }
+        return best?.location
+    }
+
+    /// The block handle reaches into the round checkbox's target; the checkbox wins there.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let view = super.hitTest(point, with: event)
+        guard view === blockHandle, editorController?.style.usesRoundEditorCheckboxes == true,
+              let hit = markerHit(at: point), hit.info.type == .todo else { return view }
+        return self
     }
 
     // With a quoted original below the text, UIKit's own scrolling (on focus,
@@ -601,6 +632,15 @@ public final class RichEditorTextView: UITextView {
     }
 
     // MARK: Accessibility
+
+    /// Says whether the to-do at the caret is checked; the text alone doesn't.
+    public override var accessibilityHint: String? {
+        get {
+            guard let controller = editorController, controller.blockType == .todo else { return super.accessibilityHint }
+            return controller.isChecked ? "To-do, checked" : "To-do, not checked"
+        }
+        set { super.accessibilityHint = newValue }
+    }
 
     public override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {

@@ -115,6 +115,32 @@ has them) are embedded as `@font-face` data URLs. Register the font in
 Info.plist (`UIAppFonts`) as usual; `.ttc` collections fall back to the
 family name.
 
+### Heading fonts (1.3)
+
+```swift
+style.setHeadingFont(UIFont(name: "Georgia-Bold", size: 30)!, level: 1)   // levels 1 to 6
+style.setHeadingFont(UIFont(name: "Georgia", size: 24)!, level: 2)
+```
+
+Sets the typeface and size of one heading level in the editor and in Markdown
+in the viewer (not in HTML content). Levels you don't set keep the default:
+the base font, larger and bold. Bold and italic inside a heading use the
+family's own faces; a family without them keeps the font as it is.
+
+Fonts follow Dynamic Type with the title style of their level, which grows
+less than body text; pass `relativeTo:` for another style or
+`scalesWithDynamicType: false` for a fixed size. The Markdown is not affected.
+
+### Round checkboxes in the editor (1.3)
+
+```swift
+style.usesRoundEditorCheckboxes = true   // off by default: a square
+style.checkboxColor = .systemGreen       // fill when checked
+```
+
+To-dos in the editor get the same round checkbox as the viewer's checklists,
+with a 44 × 44 pt tap target.
+
 ### Padding
 
 ```swift

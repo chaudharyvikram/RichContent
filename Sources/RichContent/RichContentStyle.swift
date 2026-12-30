@@ -21,6 +21,11 @@ public struct RichContentStyle: Hashable {
     public var codeFont: UIFont = .monospacedSystemFont(
         ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize * 0.9, weight: .regular)
     public var codeBackgroundColor: UIColor = .secondarySystemBackground
+    /// Heading fonts by level (1 to 6), size included, for the editor and
+    /// Markdown in the viewer. A level without one keeps the default: `font`,
+    /// larger and bold. Set with `setHeadingFont` to follow Dynamic Type.
+    /// The editor shows levels 4 to 6 like level 3 unless they have a font.
+    public var headingFonts: [Int: UIFont] = [:]
 
     // Spacing
     public var lineSpacing: CGFloat = 2
@@ -75,7 +80,11 @@ public struct RichContentStyle: Hashable {
     /// Markdown: draw tables as a grid with cell borders, a bold header row
     /// and column alignment. Wide tables scroll sideways. Off keeps tab-separated rows.
     public var showsTableGrids: Bool = false
-    /// Fill of a checked checkbox.
+    /// Editor: draw to-dos with the viewer's round checkbox, filled with
+    /// `checkboxColor` when checked. Off keeps the square in `linkColor`.
+    public var usesRoundEditorCheckboxes: Bool = false
+    /// Fill of a checked round checkbox (viewer, and editor with
+    /// `usesRoundEditorCheckboxes`).
     public var checkboxColor: UIColor = .tintColor
     /// Table borders, and the line through checked task items.
     public var tableBorderColor: UIColor = .separator
@@ -105,6 +114,25 @@ public struct RichContentStyle: Hashable {
                                      scalesWithDynamicType: Bool = true) {
         self.codeFont = scalesWithDynamicType
             ? UIFontMetrics(forTextStyle: textStyle).scaledFont(for: font)
+            : font
+    }
+
+    /// Uses a custom font, at its own size, for headings of one level in the
+    /// editor and in Markdown. Bold / italic inside the heading come from the
+    /// same family; a family without them keeps `font`.
+    /// - Parameters:
+    ///   - level: 1 to 6; other levels are ignored.
+    ///   - textStyle: Dynamic Type style to scale with. `nil` picks the title
+    ///     style of the level; those grow less than body text, so large
+    ///     headings still fit at accessibility sizes.
+    ///   - scalesWithDynamicType: pass `false` for a fixed size.
+    public mutating func setHeadingFont(_ font: UIFont, level: Int,
+                                        relativeTo textStyle: UIFont.TextStyle? = nil,
+                                        scalesWithDynamicType: Bool = true) {
+        guard (1...6).contains(level) else { return }
+        let defaults: [UIFont.TextStyle] = [.title1, .title2, .title3, .headline, .headline, .headline]
+        headingFonts[level] = scalesWithDynamicType
+            ? UIFontMetrics(forTextStyle: textStyle ?? defaults[level - 1]).scaledFont(for: font)
             : font
     }
 
