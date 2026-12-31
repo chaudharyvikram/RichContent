@@ -94,6 +94,57 @@ final class HeadingFontAndCheckboxTests: XCTestCase {
         XCTAssertEqual(editor.markdown, headings)
     }
 
+    /// Bold and italic words are as wide as the heading font around them.
+    func testExpandedAndCondensedHeadingsKeepTheirWidth() throws {
+        func width(_ font: UIFont) -> CGFloat { ("today" as NSString).size(withAttributes: [.font: font]).width }
+        let source = "# Plan **bold** *slant* ***both***\n\nBody text that is longer, with *italic*.\n"
+        for fontWidth in [UIFont.Width.expanded, .condensed] {
+            for weight in [UIFont.Weight.heavy, .regular] {
+                let heading = UIFont.systemFont(ofSize: 33, weight: weight, width: fontWidth)
+                let bold = weight == .heavy ? heading : UIFont.systemFont(ofSize: 33, weight: .bold, width: fontWidth)
+                var style = RichContentStyle.standard
+                style.setHeadingFont(heading, level: 1, scalesWithDynamicType: false)
+                use(style)
+                editor.load(.markdown(source))
+                let viewed = RichContentRenderer.attributedString(for: .markdown(source), style: style)
+                for s in [textView.textStorage, viewed] as [NSAttributedString] {
+                    func slant(_ text: String) -> Any? {
+                        s.attribute(.obliqueness, at: (s.string as NSString).range(of: text).location, effectiveRange: nil)
+                    }
+                    XCTAssertEqual(width(try font("bold", in: s)), width(bold), accuracy: 0.5)
+                    XCTAssertEqual(width(try font("slant", in: s)), width(heading), accuracy: 0.5)
+                    XCTAssertEqual(width(try font("both", in: s)), width(bold), accuracy: 0.5)
+                    XCTAssertTrue(try font("bold", in: s).isBold)
+                    XCTAssertNil(slant("Plan"))
+                    XCTAssertNil(slant("bold"))
+                    XCTAssertNotNil(slant("slant"))
+                    XCTAssertNotNil(slant("both"))
+                    XCTAssertNil(slant("italic"))   // body text has real italics
+                }
+                XCTAssertEqual(editor.markdown, source)
+
+                // Slanted words are still italic when rendered text is imported.
+                let blocks = EditorImporter.blocks(from: .nsAttributed(viewed), style: style)
+                XCTAssertEqual(blocks.first?.info.type, .heading1)
+                XCTAssertTrue(RichEditorSerializer.markdown(blocks: [blocks[0]]).contains("*slant*"))
+            }
+        }
+    }
+
+    func testRemovingItalicRemovesTheSlant() {
+        var style = RichContentStyle.standard
+        style.setHeadingFont(.systemFont(ofSize: 33, weight: .heavy, width: .expanded), level: 1)
+        use(style)
+        editor.load(.markdown("# Plan for *today*\n"))
+        textView.selectedRange = NSRange(location: location("today"), length: 5)
+        editor.toggle(.italic)
+        XCTAssertNil(textView.textStorage.attribute(.obliqueness, at: location("today"), effectiveRange: nil))
+        XCTAssertEqual(editor.markdown, "# Plan for today\n")
+        editor.toggle(.italic)
+        XCTAssertNotNil(textView.textStorage.attribute(.obliqueness, at: location("today"), effectiveRange: nil))
+        XCTAssertEqual(editor.markdown, "# Plan for *today*\n")
+    }
+
     func testHeadingFontFollowsDynamicType() {
         let font = UIFont(name: "Georgia", size: 28)!
         var style = RichContentStyle.standard
@@ -213,6 +264,64 @@ final class HeadingFontAndCheckboxTests: XCTestCase {
         editor.load(.markdown("- [ ] one\n"))
         XCTAssertNil(textView.editorLayoutManager.roundCheckboxRect(ofParagraphAt: 0))
         XCTAssertEqual(EditorStyling.Metrics(.standard).todoMarkerWidth, 26)
+    }
+
+    /// The tick in dark mode: black by default, the host's color when set.
+    func testCheckmarkColor() throws {
+        XCTAssertEqual(RichContentStyle.standard.checkboxCheckmarkColor, .systemBackground)
+        for (color, isWhite) in [(nil, false), (UIColor.white, true)] as [(UIColor?, Bool)] {
+            var style = RichContentStyle.markdownDocument
+            style.usesRoundEditorCheckboxes = true
+            style.checkboxColor = .systemGreen
+            if let color { style.checkboxCheckmarkColor = color }
+            use(style)
+            editor.load(.markdown("- [x] one\n"))
+            let viewer = RichContentTextView()
+            viewer.richStyle = style
+            viewer.frame = textView.frame
+            viewer.attributedText = RichContentRenderer.attributedString(for: .markdown("- [x] one\n"), style: style)
+            let editorBox = try XCTUnwrap(textView.editorLayoutManager.roundCheckboxRect(ofParagraphAt: 0))
+                .offsetBy(dx: textView.textContainerInset.left, dy: textView.textContainerInset.top)
+            let viewerBox = viewer.glyphRect(NSRange(location: 0, length: 1))
+            for (view, box) in [(textView, editorBox), (viewer, viewerBox)] as [(UIView, CGRect)] {
+                let pixels = try grayPixels(of: view, in: box.insetBy(dx: box.width * 0.2, dy: box.height * 0.2))
+                XCTAssertEqual(pixels.white > 5, isWhite, "\(type(of: view)) \(pixels)")
+                XCTAssertEqual(pixels.black > 5, !isWhite, "\(type(of: view)) \(pixels)")
+            }
+        }
+    }
+
+    /// White and black pixels `view` draws inside `rect` in dark mode.
+    private func grayPixels(of view: UIView, in rect: CGRect) throws -> (white: Int, black: Int) {
+        let window = UIWindow(frame: view.frame)
+        window.overrideUserInterfaceStyle = .dark
+        window.addSubview(view)
+        window.isHidden = false
+        view.layoutIfNeeded()
+        defer { view.removeFromSuperview(); window.isHidden = true }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(size: rect.size, format: format).image { context in
+            UIColor.gray.setFill()
+            context.fill(CGRect(origin: .zero, size: rect.size))
+            context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
+            view.layer.render(in: context.cgContext)
+        }
+        let cgImage = try XCTUnwrap(image.cgImage)
+        let (w, h) = (cgImage.width, cgImage.height)
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var result = (white: 0, black: 0)
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            let rgb = bytes[i..<(i + 3)]
+            if rgb.allSatisfy({ $0 > 235 }) { result.white += 1 }
+            if rgb.allSatisfy({ $0 < 20 }) { result.black += 1 }
+        }
+        return result
     }
 
     func testRoundCheckboxTargetIs44PointsWide() throws {

@@ -96,7 +96,13 @@ enum MarkdownRenderer {
             attrs[.backgroundColor] = style.codeBackgroundColor
         }
         let hasCustomHeadingFont = block.headerLevel.map { style.headingFonts[$0] != nil } ?? false
-        attrs[.font] = hasCustomHeadingFont ? font.addingIfAvailable(traits) : font.adding(traits)
+        if hasCustomHeadingFont {
+            let variant = font.headingVariant(traits)
+            attrs[.font] = variant.font
+            if variant.slants { attrs[.obliqueness] = UIFont.slant }
+        } else {
+            attrs[.font] = font.adding(traits)
+        }
         if inline.contains(.strikethrough) {
             attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
         }
