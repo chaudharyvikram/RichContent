@@ -228,6 +228,7 @@ public final class RichContentTextView: UITextView {
         quoteLayoutManager.levelIndent = richStyle.quoteIndent
         quoteLayoutManager.checkboxColor = richStyle.checkboxColor
         quoteLayoutManager.checkboxBorderColor = richStyle.secondaryTextColor
+        quoteLayoutManager.checkmarkColor = richStyle.checkboxCheckmarkColor
         linkTextAttributes = [.foregroundColor: richStyle.linkColor]
         setNeedsDisplay()
     }

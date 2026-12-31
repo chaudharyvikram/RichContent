@@ -543,7 +543,13 @@ enum EditorStyling {
             var traits: UIFontDescriptor.SymbolicTraits = []
             if inline.bold { traits.insert(.traitBold) }
             if inline.italic { traits.insert(.traitItalic) }
-            font = customHeadingFont(for: info, style: style) == nil ? base.adding(traits) : base.addingIfAvailable(traits)
+            if customHeadingFont(for: info, style: style) == nil {
+                font = base.adding(traits)
+            } else {
+                let variant = base.headingVariant(traits)
+                font = variant.font
+                if variant.slants { a[.obliqueness] = UIFont.slant }
+            }
         }
         a[.font] = font
         a[.paragraphStyle] = paragraphStyle(for: info, style: style)

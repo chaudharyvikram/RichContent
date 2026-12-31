@@ -206,7 +206,7 @@ final class EditorLayoutManager: NSLayoutManager {
             (marker as NSString).draw(at: CGPoint(x: right - size.width, y: baseline - markerFont.ascender), withAttributes: attrs)
         case .todo where style.usesRoundEditorCheckboxes:
             RoundCheckbox.draw(in: roundCheckboxRect(info, g).offsetBy(dx: origin.x, dy: origin.y), checked: info.checked,
-                               fill: style.checkboxColor, border: style.secondaryTextColor, checkmark: .systemBackground)
+                               fill: style.checkboxColor, border: style.secondaryTextColor, checkmark: style.checkboxCheckmarkColor)
         case .todo:
             let side = min(max(markerFont.pointSize, 14), 18)
             let rect = CGRect(x: base + (m.markerWidth - side) / 2 - 3, y: center - side / 2, width: side, height: side)

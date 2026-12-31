@@ -125,7 +125,8 @@ style.setHeadingFont(UIFont(name: "Georgia", size: 24)!, level: 2)
 Sets the typeface and size of one heading level in the editor and in Markdown
 in the viewer (not in HTML content). Levels you don't set keep the default:
 the base font, larger and bold. Bold and italic inside a heading use the
-family's own faces; a family without them keeps the font as it is.
+family's own faces; a family without them keeps the font as it is. Expanded and
+condensed system fonts keep their width: italic words are slanted instead.
 
 Fonts follow Dynamic Type with the title style of their level, which grows
 less than body text; pass `relativeTo:` for another style or
@@ -136,10 +137,11 @@ less than body text; pass `relativeTo:` for another style or
 ```swift
 style.usesRoundEditorCheckboxes = true   // off by default: a square
 style.checkboxColor = .systemGreen       // fill when checked
+style.checkboxCheckmarkColor = .white    // tick; default: white in light mode, black in dark mode (1.4)
 ```
 
 To-dos in the editor get the same round checkbox as the viewer's checklists,
-with a 44 × 44 pt tap target.
+with a 44 × 44 pt tap target. The colors apply to both.
 
 ### Padding
 

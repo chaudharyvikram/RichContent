@@ -362,7 +362,8 @@ enum EditorImporter {
                     var inline = InlineInfo(attrs)
                     if let font = attrs[.font] as? UIFont {
                         inline.bold = font.isBold && (headingFont.map { !$0.isBold } ?? !block.info.type.isHeading)
-                        inline.italic = font.isItalic && headingFont?.isItalic != true
+                        let isSlanted = (attrs[.obliqueness] as? NSNumber)?.doubleValue ?? 0 > 0
+                        inline.italic = (font.isItalic || isSlanted) && headingFont?.isItalic != true
                         inline.code = font.isMonospaced && block.info.type != .codeBlock
                             && !(headingFont?.isMonospaced == true && font.familyName == headingFont?.familyName)
                     }

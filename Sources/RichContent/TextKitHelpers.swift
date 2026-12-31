@@ -13,13 +13,37 @@ extension UIFont {
         return UIFont(descriptor: descriptor, size: pointSize)
     }
 
-    /// `adding` for a font the host chose: keeps the exact face when it has
-    /// the traits already, or when its family has no such variant.
-    func addingIfAvailable(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
-        guard !traits.isSubset(of: fontDescriptor.symbolicTraits) else { return self }
-        let variant = adding(traits)
-        return variant.familyName == familyName ? variant : self
+    /// Bold / italic for a heading font the host chose. Keeps the exact face
+    /// when it has the traits already or its family has no such variant, and
+    /// always keeps its width: the system font has no expanded or condensed
+    /// italics, so there `slants` asks for `.obliqueness` instead.
+    func headingVariant(_ traits: UIFontDescriptor.SymbolicTraits) -> (font: UIFont, slants: Bool) {
+        var font = self
+        if traits.contains(.traitBold), !font.isBold {
+            if font.widthTrait != 0, font.familyName == UIFont.systemFont(ofSize: 12).familyName {
+                // Adding the trait would fall back to another width.
+                font = .systemFont(ofSize: pointSize, weight: .bold, width: UIFont.Width(rawValue: font.widthTrait))
+            } else {
+                let bold = font.adding(.traitBold)
+                if bold.familyName == familyName, bold.hasSameWidth(as: self) { font = bold }
+            }
+        }
+        guard traits.contains(.traitItalic), !font.isItalic else { return (font, false) }
+        let italic = font.adding(.traitItalic)
+        guard italic.familyName == familyName else { return (font, false) }
+        return italic.hasSameWidth(as: self) ? (italic, false) : (font, true)
     }
+
+    /// 0 is the normal width, negative condensed, positive expanded.
+    private var widthTrait: CGFloat {
+        let traits = fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        return (traits?[.width] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+    }
+
+    private func hasSameWidth(as other: UIFont) -> Bool { abs(widthTrait - other.widthTrait) < 0.05 }
+
+    /// `.obliqueness` of a slanted heading, about the angle of real italics.
+    static let slant: CGFloat = 0.2
 }
 
 /// The round checkbox of the viewer's checklists, also used by the editor.

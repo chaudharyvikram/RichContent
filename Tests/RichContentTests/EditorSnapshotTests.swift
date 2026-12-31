@@ -54,6 +54,31 @@ final class EditorSnapshotTests: XCTestCase {
         }
     }
 
+    /// Expanded heading font with italic and bold words, and a white tick.
+    func testRenderExpandedHeadingAndWhiteTick() throws {
+        let markdown = "# Plan for *today*\n\n## Some **bold** and *italic*\n\n- [x] Done\n- [ ] Open\n"
+        var style = RichContentStyle.markdownDocument
+        style.setHeadingFont(.systemFont(ofSize: 33, weight: .heavy, width: .expanded), level: 1)
+        style.setHeadingFont(.systemFont(ofSize: 22, weight: .regular, width: .expanded), level: 2)
+        style.usesRoundEditorCheckboxes = true
+        style.checkboxColor = .systemGreen
+        style.checkboxCheckmarkColor = .white
+        for dark in [false, true] {
+            let editor = RichEditorController(content: .markdown(markdown))
+            let textView = RichEditorTextView()
+            textView.frame = CGRect(x: 0, y: 0, width: 393, height: 220)
+            textView.isScrollEnabled = false
+            editor.attach(textView, style: style)
+            try render(textView, name: "editor-expanded-heading\(dark ? "-dark" : "")", dark: dark)
+
+            let viewer = RichContentTextView()
+            viewer.richStyle = style
+            viewer.frame = CGRect(x: 0, y: 0, width: 393, height: 220)
+            viewer.attributedText = RichContentRenderer.attributedString(for: .markdown(markdown), style: style)
+            try render(viewer, name: "viewer-expanded-heading\(dark ? "-dark" : "")", dark: dark)
+        }
+    }
+
     func testRenderNotes() throws {
         for dark in [false, true] {
             let editor = RichEditorController(content: .html(RichEditorSamples.notesHTML))

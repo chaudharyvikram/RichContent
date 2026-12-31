@@ -64,6 +64,7 @@ Helpers: `style.padding(horizontal:vertical:)`, `style.font(_:relativeTo:)` (ret
 `style.setFont(_:relativeTo:scalesWithDynamicType:)`, `style.setCodeFont(_:relativeTo:scalesWithDynamicType:)`.
 `style.setHeadingFont(_:level:relativeTo:scalesWithDynamicType:)` (1.3; stored in `headingFonts: [Int: UIFont]`): heading font and size per level 1–6, in the editor and viewer Markdown (not HTML). Unset levels keep the default look.
 `style.usesRoundEditorCheckboxes` (1.3, default `false`): editor to-dos use the viewer's round checkbox, filled with `checkboxColor`.
+`style.checkboxCheckmarkColor` (1.4, default `.systemBackground`, so black in dark mode): tick of round checkboxes in the editor and viewer; set `.white` for white in both.
 Assigning `style.font` directly gives a fixed size; use `setFont` so custom fonts follow Dynamic Type.
 
 Notes:

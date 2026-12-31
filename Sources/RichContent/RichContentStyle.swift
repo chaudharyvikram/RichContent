@@ -86,6 +86,9 @@ public struct RichContentStyle: Hashable {
     /// Fill of a checked round checkbox (viewer, and editor with
     /// `usesRoundEditorCheckboxes`).
     public var checkboxColor: UIColor = .tintColor
+    /// Tick of a checked round checkbox (viewer and editor). The default is
+    /// white in light mode and black in dark mode; `.white` keeps it white.
+    public var checkboxCheckmarkColor: UIColor = .systemBackground
     /// Table borders, and the line through checked task items.
     public var tableBorderColor: UIColor = .separator
     public var tableHeaderBackgroundColor: UIColor = .secondarySystemBackground
@@ -119,7 +122,7 @@ public struct RichContentStyle: Hashable {
 
     /// Uses a custom font, at its own size, for headings of one level in the
     /// editor and in Markdown. Bold / italic inside the heading come from the
-    /// same family; a family without them keeps `font`.
+    /// same family, at the same width; a family without them keeps `font`.
     /// - Parameters:
     ///   - level: 1 to 6; other levels are ignored.
     ///   - textStyle: Dynamic Type style to scale with. `nil` picks the title
