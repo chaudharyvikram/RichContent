@@ -20,9 +20,13 @@ extension UIFont {
     func headingVariant(_ traits: UIFontDescriptor.SymbolicTraits) -> (font: UIFont, slants: Bool) {
         var font = self
         if traits.contains(.traitBold), !font.isBold {
-            if font.widthTrait != 0, font.familyName == UIFont.systemFont(ofSize: 12).familyName {
+            if font.widthTrait != 0, font.isSystemFont {
                 // Adding the trait would fall back to another width.
-                font = .systemFont(ofSize: pointSize, weight: .bold, width: UIFont.Width(rawValue: font.widthTrait))
+                var width = font.widthTrait
+                // For weights between the named ones, iOS reports narrow
+                // widths one step (0.1) narrower than they are.
+                if width < 0, font.familyName != UIFont.systemFont(ofSize: 12).familyName { width += 0.1 }
+                font = .systemFont(ofSize: pointSize, weight: .bold, width: UIFont.Width(rawValue: width))
             } else {
                 let bold = font.adding(.traitBold)
                 if bold.familyName == familyName, bold.hasSameWidth(as: self) { font = bold }
@@ -30,9 +34,24 @@ extension UIFont {
         }
         guard traits.contains(.traitItalic), !font.isItalic else { return (font, false) }
         let italic = font.adding(.traitItalic)
-        guard italic.familyName == familyName else { return (font, false) }
+        guard italic.familyName == font.familyName else { return (font, false) }
+        guard italic.isItalic else {
+            // The system font has italics, but for some weights between the
+            // named ones iOS returns an upright face. Other families that do
+            // this have no italics, and keep the font.
+            return (font, font.isSystemFont)
+        }
         return italic.hasSameWidth(as: self) ? (italic, false) : (font, true)
     }
+
+    /// The plain system font, not its rounded, serif or monospaced designs.
+    private var isSystemFont: Bool { Self.systemFamilies.contains(familyName) }
+
+    /// iOS names the family differently for weights between the named ones.
+    private static let systemFamilies: Set<String> = [
+        UIFont.systemFont(ofSize: 12).familyName,
+        UIFont.systemFont(ofSize: 12, weight: .init(rawValue: 0.1), width: .expanded).familyName
+    ]
 
     /// 0 is the normal width, negative condensed, positive expanded.
     private var widthTrait: CGFloat {
