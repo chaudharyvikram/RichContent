@@ -131,6 +131,54 @@ final class HeadingFontAndCheckboxTests: XCTestCase {
         }
     }
 
+    /// iOS answers some weights between the named ones with an upright font.
+    func testItalicShowsAtWeightsBetweenTheNamedOnes() throws {
+        let named: [UIFont.Weight] = [.regular, .medium, .semibold, .bold, .heavy, .black]
+        let between = zip(named, named.dropFirst()).map { UIFont.Weight(rawValue: ($0.rawValue + $1.rawValue) / 2) }
+        let source = "# Pack *light* ***both***\n\nBody text that is longer than the heading.\n"
+        func width(_ font: UIFont) -> CGFloat { ("light" as NSString).size(withAttributes: [.font: font]).width }
+        for fontWidth in [UIFont.Width.expanded, .standard, .condensed, .compressed] {
+            for weight in named + between {
+                let name = "width \(fontWidth.rawValue), weight \(weight.rawValue)"
+                let heading = UIFont.systemFont(ofSize: 22, weight: weight, width: fontWidth)
+                var style = RichContentStyle.standard
+                style.setHeadingFont(heading, level: 1, scalesWithDynamicType: false)
+                use(style)
+                editor.load(.markdown(source))
+                let viewed = RichContentRenderer.attributedString(for: .markdown(source), style: style)
+                for s in [textView.textStorage, viewed] as [NSAttributedString] {
+                    for text in ["light", "both"] {
+                        let slant = s.attribute(.obliqueness, at: (s.string as NSString).range(of: text).location, effectiveRange: nil)
+                        // Real italics or a slant, never both.
+                        XCTAssertNotEqual(try font(text, in: s).isItalic, slant != nil, "\(text), \(name)")
+                    }
+                    // At normal width iOS may pick real italics of a nearby weight.
+                    if fontWidth != .standard {
+                        XCTAssertTrue(try font("both", in: s).isBold, name)
+                        XCTAssertEqual(width(try font("light", in: s)), width(heading), accuracy: 0.5, name)
+                        let bold = heading.isBold ? heading : UIFont.systemFont(ofSize: 22, weight: .bold, width: fontWidth)
+                        XCTAssertEqual(width(try font("both", in: s).withSize(22)), width(bold), accuracy: 0.5, name)
+                    }
+                }
+                XCTAssertEqual(editor.markdown, source)
+                let blocks = EditorImporter.blocks(from: .nsAttributed(viewed), style: style)
+                XCTAssertTrue(RichEditorSerializer.markdown(blocks: [blocks[0]]).contains("*light*"), name)
+            }
+        }
+    }
+
+    func testFontsWithoutItalicsAreNotSlanted() throws {
+        let rounded = try XCTUnwrap(UIFont.systemFont(ofSize: 22, weight: .bold).fontDescriptor.withDesign(.rounded))
+        let fonts = [UIFont(name: "HelveticaNeue-CondensedBold", size: 22), UIFont(name: "Zapfino", size: 22),
+                     UIFont(descriptor: rounded, size: 22)]
+        for heading in fonts {
+            let heading = try XCTUnwrap(heading)
+            let variant = heading.headingVariant(.traitItalic)
+            XCTAssertEqual(variant.font, heading, "\(heading.familyName)")
+            XCTAssertFalse(variant.slants, "\(heading.familyName)")
+        }
+    }
+
     func testRemovingItalicRemovesTheSlant() {
         var style = RichContentStyle.standard
         style.setHeadingFont(.systemFont(ofSize: 33, weight: .heavy, width: .expanded), level: 1)
