@@ -7,10 +7,21 @@ extension NSAttributedString.Key {
 
 extension UIFont {
     func adding(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
-        guard !traits.isEmpty,
-              let descriptor = fontDescriptor.withSymbolicTraits(fontDescriptor.symbolicTraits.union(traits))
-        else { return self }
-        return UIFont(descriptor: descriptor, size: pointSize)
+        guard !traits.isEmpty else { return self }
+        let font = fontDescriptor.withSymbolicTraits(fontDescriptor.symbolicTraits.union(traits))
+            .map { UIFont(descriptor: $0, size: pointSize) } ?? self
+        // iOS ignores bold for the light and medium weights of the system font.
+        guard traits.contains(.traitBold), !font.isBold, isSystemFont else { return font }
+        return font.isItalic ? boldSystemFont.adding(.traitItalic) : boldSystemFont
+    }
+
+    /// The bold system font at the width of this system font.
+    private var boldSystemFont: UIFont {
+        var width = widthTrait
+        // For weights between the named ones, iOS reports narrow widths one
+        // step (0.1) narrower than they are.
+        if width < 0, familyName != UIFont.systemFont(ofSize: 12).familyName { width += 0.1 }
+        return .systemFont(ofSize: pointSize, weight: .bold, width: UIFont.Width(rawValue: width))
     }
 
     /// Bold / italic for a heading font the host chose. Keeps the exact face
@@ -22,11 +33,7 @@ extension UIFont {
         if traits.contains(.traitBold), !font.isBold {
             if font.widthTrait != 0, font.isSystemFont {
                 // Adding the trait would fall back to another width.
-                var width = font.widthTrait
-                // For weights between the named ones, iOS reports narrow
-                // widths one step (0.1) narrower than they are.
-                if width < 0, font.familyName != UIFont.systemFont(ofSize: 12).familyName { width += 0.1 }
-                font = .systemFont(ofSize: pointSize, weight: .bold, width: UIFont.Width(rawValue: width))
+                font = font.boldSystemFont
             } else {
                 let bold = font.adding(.traitBold)
                 if bold.familyName == familyName, bold.hasSameWidth(as: self) { font = bold }

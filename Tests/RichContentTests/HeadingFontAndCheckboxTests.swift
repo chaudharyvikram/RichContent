@@ -152,9 +152,9 @@ final class HeadingFontAndCheckboxTests: XCTestCase {
                         // Real italics or a slant, never both.
                         XCTAssertNotEqual(try font(text, in: s).isItalic, slant != nil, "\(text), \(name)")
                     }
+                    XCTAssertTrue(try font("both", in: s).isBold, name)
                     // At normal width iOS may pick real italics of a nearby weight.
                     if fontWidth != .standard {
-                        XCTAssertTrue(try font("both", in: s).isBold, name)
                         XCTAssertEqual(width(try font("light", in: s)), width(heading), accuracy: 0.5, name)
                         let bold = heading.isBold ? heading : UIFont.systemFont(ofSize: 22, weight: .bold, width: fontWidth)
                         XCTAssertEqual(width(try font("both", in: s).withSize(22)), width(bold), accuracy: 0.5, name)
@@ -165,6 +165,39 @@ final class HeadingFontAndCheckboxTests: XCTestCase {
                 XCTAssertTrue(RichEditorSerializer.markdown(blocks: [blocks[0]]).contains("*light*"), name)
             }
         }
+    }
+
+    /// iOS returns light and medium system fonts unchanged when asked for bold.
+    func testBoldShowsInLightAndMediumSystemFonts() throws {
+        let source = "# Title\n\nPlain **bold** *slant* ***both*** words in the body.\n"
+        for weight in [UIFont.Weight.ultraLight, .thin, .light, .regular, .medium] {
+            let name = "weight \(weight.rawValue)"
+            var style = RichContentStyle.standard
+            style.setFont(.systemFont(ofSize: 17, weight: weight))
+            use(style)
+            editor.load(.markdown(source))
+            let html = "<p>Plain <b>bold</b> <i>slant</i> <b><i>both</i></b></p>"
+            for s in [textView.textStorage, RichContentRenderer.attributedString(for: .markdown(source), style: style),
+                      RichContentRenderer.attributedString(for: .html(html), style: style)] as [NSAttributedString] {
+                let (plain, bold) = (try font("Plain", in: s), try font("bold", in: s))
+                let (slant, both) = (try font("slant", in: s), try font("both", in: s))
+                XCTAssertEqual([plain.isBold, plain.isItalic], [false, false], name)
+                XCTAssertEqual([bold.isBold, bold.isItalic], [true, false], name)
+                XCTAssertEqual([slant.isBold, slant.isItalic], [false, true], name)
+                XCTAssertEqual([both.isBold, both.isItalic], [true, true], name)
+                for f in [bold, slant, both] { XCTAssertEqual(f.pointSize, plain.pointSize, name) }
+                if s.string.contains("Title") { XCTAssertTrue(try font("Title", in: s).isBold, name) }
+            }
+            XCTAssertEqual(editor.markdown, source)
+
+            // Bold words in a heading font of that weight.
+            let heading = UIFont.systemFont(ofSize: 24, weight: weight)
+            XCTAssertFalse(heading.headingVariant([]).font.isBold, name)
+            XCTAssertTrue(heading.headingVariant(.traitBold).font.isBold, name)
+            XCTAssertTrue(heading.headingVariant([.traitBold, .traitItalic]).font.isBold, name)
+        }
+        // Regular text keeps the bold iOS chooses for it.
+        XCTAssertEqual(UIFont.systemFont(ofSize: 17).adding(.traitBold).fontName, ".SFUI-Semibold")
     }
 
     func testFontsWithoutItalicsAreNotSlanted() throws {
